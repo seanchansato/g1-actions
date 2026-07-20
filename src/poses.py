@@ -419,6 +419,27 @@ HEART = {
     "right_wrist_yaw":       1.25,
 }
 
+HEART_NEW = {
+    "waist_roll":  -0.009671,
+    "waist_pitch":  0.032252,
+
+    "left_shoulder_pitch":   0.14725,
+    "left_shoulder_roll":    2.245861,
+    "left_shoulder_yaw":     1.617453,
+    "left_elbow":            0.477814,
+    "left_wrist_roll":      -1.6,
+    "left_wrist_pitch":     -0.005905,
+    "left_wrist_yaw":       -1.15,
+
+    "right_shoulder_pitch":  0.053743,
+    "right_shoulder_roll":  -2.251494,
+    "right_shoulder_yaw":   -1.507222,
+    "right_elbow":           0.259994,
+    "right_wrist_roll":      1.45,
+    "right_wrist_pitch":    -0.010203,
+    "right_wrist_yaw":       0.95,
+}
+
 # Come closer beckoning gesture — two keyframes.
 COME_CLOSER_1 = {
     "waist_yaw":   0.0,

@@ -6,6 +6,7 @@ from actions.come_closer import ComeCloser
 from actions.come_closer2 import ComeCloser2
 from actions.handspin import HandSpin
 from actions.heart import Heart
+from actions.heart_new import HeartNew
 from actions.push import Push
 from actions.stop import Stop
 from actions.speaking2 import Speaking2
@@ -43,6 +44,7 @@ ACTIONS = {
     "come_closer2":  ComeCloser2,
     "handspin":      HandSpin,
     "heart":         Heart,
+    "heart_new":     HeartNew,
     "push":          Push,
     "stop":          Stop,
     "speaking2":     Speaking2,
