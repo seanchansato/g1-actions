@@ -5,28 +5,33 @@ Play back a recorded keyframe sequence.
   python src/playback.py <action_name>
 
 Loads keyframes/<action_name>.json and smoothly interpolates between each
-pose using smoothstep easing over STEPS_PER_TRANSITION physics steps,
-then holds the final pose until the window is closed.
+pose, then holds the final pose until the window is closed.
+
+Two schema versions are understood:
+
+  v1 (no "version" key)  every transition takes STEPS_PER_TRANSITION
+                         steps with smoothstep easing.
+  v2 ("version": 2)      a frame may carry "duration_s" (seconds to move
+                         into it, from the previous pose — or from home
+                         for frame 0) and "easing" (see src/easing.py).
+                         Whatever a frame omits falls back to the v1
+                         behaviour, so v2 is a strict superset.
 """
 import os
 import sys
 import json
 import mujoco
 import mujoco.viewer
-from poses import HOME, STANDING_BASE
+from bake import load_home_pose
+from easing import DEFAULT_EASING, get_easing
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 MODEL_PATH    = os.path.join(_HERE, "..", "models", "g1_29dof.xml")
 KEYFRAMES_DIR = os.path.join(_HERE, "..", "keyframes")
-HOME_JSON     = os.path.join(KEYFRAMES_DIR, "home.json")
 
+# A v1 transition: 200 control steps of 10 x 1 ms physics = 2.0 s.
 STEPS_PER_TRANSITION = 200
 N_SUBSTEPS           = 10
-
-_RIGHT_ARM = [
-    "right_shoulder_pitch", "right_shoulder_roll", "right_shoulder_yaw",
-    "right_elbow", "right_wrist_roll", "right_wrist_pitch", "right_wrist_yaw",
-]
 
 _GAINS = {
     "hip":            (100.0, 10.0),
@@ -69,18 +74,92 @@ def _build_acts(model):
 
 
 def _load_home():
-    pose = dict(STANDING_BASE)
-    pose.update(HOME)
-    if os.path.exists(HOME_JSON):
-        with open(HOME_JSON) as f:
-            data = json.load(f)
-        for name, val in zip(_RIGHT_ARM, data.get("home_position", [])):
-            pose[name] = val
-    return pose
+    return load_home_pose()
 
 
-def _smoothstep(t):
-    return t * t * (3.0 - 2.0 * t)
+_smoothstep = get_easing("smoothstep")
+
+
+def interpolate(src, dst, alpha):
+    """Blend two pose dicts; joints missing from either side count as 0."""
+    return {
+        k: src.get(k, 0.0) + alpha * (dst.get(k, 0.0) - src.get(k, 0.0))
+        for k in set(src) | set(dst)
+    }
+
+
+def frame_duration(frame):
+    """A frame's duration_s in seconds, or None for v1 / invalid values."""
+    value = frame.get("duration_s")
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    value = float(value)
+    return value if value > 0 else None
+
+
+def transition_steps(duration_s, timestep):
+    """Control steps for one transition.
+
+    Each control step advances the physics by N_SUBSTEPS * timestep, so a
+    duration_s of 2.0 at timestep 0.001 is the historical 200 steps.
+    duration_s None keeps the v1 constant exactly.
+
+    A timed transition gets at least *two* steps: alpha(0) is 0 for every
+    easing curve, so a single-step transition would command the source
+    pose and then jump straight to the destination with no motion at all.
+    Note that the simulator can only land on multiples of one control step
+    (~10 ms here, so ~+/-5 ms of quantization against the requested
+    duration); bake.py samples the same timeline in exact seconds and is
+    not subject to this.
+    """
+    if duration_s is None:
+        return STEPS_PER_TRANSITION
+    return max(2, int(round(duration_s / (N_SUBSTEPS * timestep))))
+
+
+class Transition:
+    """One eased move from src pose to dst pose over a number of steps."""
+
+    def __init__(self, src, dst, steps, easing_name=None, duration_s=None,
+                 label=None):
+        self.src = src
+        self.dst = dst
+        self.steps = steps
+        self.easing_name = easing_name or DEFAULT_EASING
+        self.easing = get_easing(easing_name)
+        self.duration_s = duration_s
+        self.label = label
+
+    def alpha(self, step):
+        """Eased interpolation factor for step in [0, steps)."""
+        return self.easing(step / self.steps)
+
+    def pose_at(self, step):
+        return interpolate(self.src, self.dst, self.alpha(step))
+
+
+def build_transitions(doc, home_pose, timestep):
+    """Plan the transitions for a v1/v2 keyframe document.
+
+    The transition *into* frame i uses frame i's duration_s and easing;
+    frame 0's govern the move from home_pose into it.
+    """
+    joint_names = doc["joint_names"]
+    frames = doc.get("frames") or []
+
+    poses = [home_pose] + [dict(zip(joint_names, fr["ctrl"])) for fr in frames]
+
+    plan = []
+    for i, frame in enumerate(frames):
+        duration_s = frame_duration(frame)
+        plan.append(Transition(
+            poses[i], poses[i + 1],
+            transition_steps(duration_s, timestep),
+            easing_name=frame.get("easing"),
+            duration_s=duration_s,
+            label=frame.get("label"),
+        ))
+    return plan
 
 
 def _pd(data, acts, pose):
@@ -105,8 +184,8 @@ def main():
     with open(kf_path) as f:
         raw = json.load(f)
 
-    joint_names = raw["joint_names"]
-    kf_frames   = raw["frames"]
+    kf_frames = raw["frames"]
+    version   = raw.get("version", 1)
 
     model = mujoco.MjModel.from_xml_path(MODEL_PATH)
     data  = mujoco.MjData(model)
@@ -121,27 +200,24 @@ def main():
     _pd(data, acts, home_pose)
     mujoco.mj_step(model, data)
 
-    # Convert each raw ctrl list → pose dict using the stored joint_names
-    def to_pose(ctrl_list):
-        return dict(zip(joint_names, ctrl_list))
+    plan = build_transitions(raw, home_pose, float(model.opt.timestep))
 
-    poses = [home_pose] + [to_pose(fr["ctrl"]) for fr in kf_frames]
-
-    print(f"Playing '{action_name}' — {len(kf_frames)} keyframes, "
-          f"{STEPS_PER_TRANSITION} steps each")
+    if any(tr.duration_s is not None for tr in plan):
+        print(f"Playing '{action_name}' (v{version}) — "
+              f"{len(kf_frames)} keyframes")
+        for idx, tr in enumerate(plan):
+            secs = tr.steps * N_SUBSTEPS * model.opt.timestep
+            print(f"  {idx}: {tr.label or '(unlabelled)'} — {tr.steps} steps "
+                  f"({secs:.3f}s, {tr.easing_name})")
+    else:
+        print(f"Playing '{action_name}' — {len(kf_frames)} keyframes, "
+              f"{STEPS_PER_TRANSITION} steps each")
 
     with mujoco.viewer.launch_passive(model, data) as viewer:
 
-        for idx in range(len(poses) - 1):
-            src = poses[idx]
-            dst = poses[idx + 1]
-            for step in range(STEPS_PER_TRANSITION):
-                t = _smoothstep(step / STEPS_PER_TRANSITION)
-                interp = {
-                    k: src.get(k, 0.0) + t * (dst.get(k, 0.0) - src.get(k, 0.0))
-                    for k in set(src) | set(dst)
-                }
-                _pd(data, acts, interp)
+        for tr in plan:
+            for step in range(tr.steps):
+                _pd(data, acts, tr.pose_at(step))
                 for _ in range(N_SUBSTEPS):
                     mujoco.mj_step(model, data)
                 viewer.sync()
@@ -149,7 +225,7 @@ def main():
                     return
 
         # Hold final pose
-        final = poses[-1]
+        final = plan[-1].dst if plan else home_pose
         while viewer.is_running():
             _pd(data, acts, final)
             for _ in range(N_SUBSTEPS):
