@@ -112,9 +112,17 @@ export default function TimelineDock() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement | null;
+      // Stand down only for fields that actually consume keystrokes. A joint
+      // slider is an <input type="range"> and keeps focus after a drag — space
+      // must still play there, or the shortcut feels dead half the time.
+      const isTextInput =
+        el?.tagName === "INPUT" &&
+        !["range", "checkbox", "radio", "button", "submit", "reset"].includes(
+          (el as HTMLInputElement).type,
+        );
       if (
         el &&
-        (el.tagName === "INPUT" ||
+        (isTextInput ||
           el.tagName === "TEXTAREA" ||
           el.tagName === "SELECT" ||
           el.isContentEditable)
