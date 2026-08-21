@@ -40,7 +40,7 @@
     <mesh name="waist_roll_link" file="waist_roll_link.STL" />
     <mesh name="torso_link" file="torso_link.STL" />
     <mesh name="logo_link" file="logo_link.STL" />
-    <mesh name="head_link" file="head_link.STL" />
+    <mesh name="head_link" file="openmind_head.stl" />
     <mesh name="waist_support_link" file="waist_support_link.STL" />
     <mesh name="left_shoulder_pitch_link" file="left_shoulder_pitch_link.STL" />
     <mesh name="left_shoulder_roll_link" file="left_shoulder_roll_link.STL" />
@@ -223,9 +223,11 @@
               group="1" density="0" rgba="0.2 0.2 0.2 1" mesh="logo_link" />
             <geom pos="0.0039635 0 -0.054" quat="1 0 0 0" type="mesh" rgba="0.2 0.2 0.2 1"
               mesh="logo_link" />
-            <geom pos="0.0039635 0 -0.054" type="mesh" contype="0" conaffinity="0" group="1"
-              density="0" rgba="0.2 0.2 0.2 1" mesh="head_link" />
-            <geom pos="0.0039635 0 -0.054" type="mesh" rgba="0.2 0.2 0.2 1" mesh="head_link" />
+            <geom pos="0.0117 0.0887 -0.091" quat="0.7071068 0 0 0.7071068" type="mesh"
+              contype="0" conaffinity="0" group="1" density="0" rgba="0.8 0.8 0.8 1"
+              mesh="head_link" />
+            <geom pos="0.0117 0.0887 -0.091" quat="0.7071068 0 0 0.7071068" type="mesh"
+              rgba="0.8 0.8 0.8 1" mesh="head_link" />
             <geom pos="0.0039635 0 -0.054" quat="1 0 0 0" type="mesh" contype="0" conaffinity="0"
               group="1" density="0" rgba="0.7 0.7 0.7 1" mesh="waist_support_link" />
             <geom pos="0.0039635 0 -0.054" quat="1 0 0 0" type="mesh" rgba="0.7 0.7 0.7 1"

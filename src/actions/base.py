@@ -2,6 +2,8 @@ import bisect
 import json
 import math
 
+from easing import get_easing
+
 
 def lerp(a, b, t):
     return a + (b - a) * t
@@ -28,14 +30,46 @@ class PoseAction(Action):
     target angles in radians.
 
     keyframes: [(t0, pose0), (t1, pose1), ...]  in ascending time order.
+
+    An entry may instead be (t, pose, easing_name) — a name from
+    src/easing.py that governs the transition *into* that keyframe.
+    Entries without one keep the original cosine easing, so hand-written
+    actions behave exactly as before.
     """
 
     def __init__(self, keyframes):
         self.keyframes = keyframes
 
+    @classmethod
+    def from_keyframe_file(cls, path, home_pose=None):
+        """Build a PoseAction from a v1/v2 keyframe JSON file.
+
+        Timing comes from each frame's duration_s (2.0 s per transition
+        when absent, matching v1 playback) and easing from its "easing"
+        (smoothstep when absent — the studio's default, not the cosine
+        used by the hand-written actions).  Passing home_pose starts the
+        action there at t = 0 and eases into frame 0 over frame 0's
+        duration; without it frame 0 sits at t = 0.
+        """
+        # Imported here rather than at module scope so the core action
+        # library doesn't drag in bake (and through it poses/) just to be
+        # imported.
+        from bake import keyframe_timeline
+
+        with open(path) as f:
+            doc = json.load(f)
+        return cls(keyframe_timeline(doc, home_pose=home_pose))
+
     @property
     def duration(self):
         return self.keyframes[-1][0] if self.keyframes else None
+
+    @staticmethod
+    def _easing_for(keyframe):
+        """Easing for the transition into this keyframe."""
+        if len(keyframe) >= 3 and keyframe[2] is not None:
+            return get_easing(keyframe[2])
+        return cosine_ease
 
     def update(self, t):
 
@@ -49,10 +83,12 @@ class PoseAction(Action):
             return dict(self.keyframes[-1][1])
 
         for i in range(len(self.keyframes) - 1):
-            t0, pose0 = self.keyframes[i]
-            t1, pose1 = self.keyframes[i + 1]
+            t0, pose0 = self.keyframes[i][0], self.keyframes[i][1]
+            t1, pose1 = self.keyframes[i + 1][0], self.keyframes[i + 1][1]
             if t0 <= t <= t1:
-                alpha = cosine_ease((t - t0) / (t1 - t0))
+                alpha = self._easing_for(self.keyframes[i + 1])(
+                    (t - t0) / (t1 - t0)
+                )
                 keys = set(pose0) | set(pose1)
                 return {
                     k: lerp(

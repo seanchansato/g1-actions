@@ -1,0 +1,10 @@
+venv/
+__pycache__/
+*.pyc
+
+# OpenMind Actions frontend
+src/web/frontend/node_modules/
+src/web/frontend/dist/
+src/web/frontend/public/meshes/
+src/web/frontend/public/api/
+src/web/frontend/.vercel/

@@ -36,6 +36,8 @@ The viewer closes automatically when the action finishes.  Scripted actions (`Po
 
 ## Recording a new action
 
+For new work, prefer **OpenMind Actions** (below) — it supersedes the keyboard recorder.  The recorder is still supported and its keyframe files remain fully compatible.
+
 Launch the recorder:
 
 ```bash
@@ -63,13 +65,104 @@ Keyframes are saved to `keyframes/<name>.json`.
 
 The recorder reads `keyframes/home.json` on startup.  If that file exists, the right arm is initialized from the stored home position rather than `poses.HOME`, so the recorder always starts from the robot's actual resting pose.
 
+## OpenMind Actions
+
+OpenMind Actions is a local web app for authoring arm actions without the MuJoCo viewer or the keyboard recorder.  It serves a 3D forward-kinematics view of the G1 next to a joint panel and a timeline, so a whole action — poses, ordering and per-transition timing — can be built and previewed in the browser, then written straight into `keyframes/` or baked into `recordings/`.  The backend is a small Flask app bound to `127.0.0.1`; joint names, ranges and axes are read from `models/g1_29dof.xml` through MuJoCo, so the model stays the single source of truth.
+
+### Setup and launch
+
+Install the web dependencies into the same venv as MuJoCo, copy the meshes into the frontend's public directory (one time only), and build the frontend:
+
+```bash
+pip install -r requirements-web.txt
+python src/web/tools/convert_meshes.py
+cd src/web/frontend && npm install && npm run build
+```
+
+After that a single command serves the API and the built frontend:
+
+```bash
+python src/web/server.py            # http://127.0.0.1:8410
+python src/web/server.py --port 8410
+```
+
+### Features
+
+- **Viewport** — 3D forward-kinematics view of the robot.  Click a joint and drag to rotate it; values are clamped to the limits declared in the model.
+- **Joint panel** — all 29 joints grouped by chain, with numeric entry per joint.  Groups can be locked: a locked group is held at `STANDING_BASE` and excluded from the export.
+- **Mirror and resets** — mirror the right arm onto the left, or reset to `HOME` or `STANDING_BASE`.
+- **Timeline** — one block per keyframe, sized by its `duration_s`.  Drag to reorder, drag an edge to resize, scrub to preview.  Scrubbing uses the same easing math as the Python side, so the preview matches playback.  Play, pause and loop are available.
+- **Validation** — warns about peak joint velocity per transition, actions that do not start and end at `HOME`, and joints sitting close to their limits.  Warnings are advisory and never block an export.
+- **Export, bake and import** — write the action to `keyframes/<name>.json`, or bake it to `recordings/<name>.json` (densified to 20 Hz over the 14 arm joints, byte-compatible with `src/export_action.py`).  Both can also be downloaded through the browser.  Existing keyframes and recordings can be imported; recordings open read-only, with an explicit "extract N keyframes" action to turn one back into an editable timeline.
+
+### Keyframe format v2
+
+Studio writes version 2 keyframe files.  Version 1 files — everything recorded before the studio, identified by the absence of a `version` field — look like this:
+
+```json
+{
+  "joint_names": ["left_hip_pitch", "...", "right_wrist_yaw"],
+  "frames": [
+    { "label": "frame_0", "ctrl": [0.0, "...", 0.0] }
+  ]
+}
+```
+
+`joint_names` is the 29 actuator names in model order and each `ctrl` is 29 target angles in radians.  Version 1 carries no timing: `playback.py` gives every transition a fixed 2.0 s (200 steps × 10 substeps × 0.001 s timestep) with smoothstep easing, starting from the home pose.
+
+Version 2 adds a top-level `"version": 2` and two optional per-frame fields:
+
+| Field | Type | Meaning |
+|---|---|---|
+| `duration_s` | float | Seconds to transition *into* this frame from the previous one.  For frame 0, from the home pose.  Defaults to 2.0. |
+| `easing` | string | One of `smoothstep`, `linear`, `ease_in`, `ease_out`, `cosine`.  Defaults to `smoothstep`. |
+
+Both fields are optional and both fall back to the version 1 behaviour, so old files play back identically.
+
+```json
+{
+  "version": 2,
+  "joint_names": ["left_hip_pitch", "...", "right_wrist_yaw"],
+  "frames": [
+    {
+      "label": "wave_raised",
+      "duration_s": 1.2,
+      "easing": "ease_out",
+      "ctrl": [-0.1, "...", 0.0]
+    },
+    {
+      "label": "salute",
+      "duration_s": 1.8,
+      "easing": "smoothstep",
+      "ctrl": [-0.1, "...", 0.2513]
+    }
+  ]
+}
+```
+
+`keyframes/studio_demo.json` is the full worked example — four frames (raise, salute, hold, return to home) with every joint and every timing field filled in.
+
+#### Easing curves
+
+`t` is the normalised progress through a transition, from 0 to 1.
+
+| Name | Formula | Notes |
+|---|---|---|
+| `linear` | `t` | Constant speed. |
+| `smoothstep` | `t² (3 − 2t)` | Default.  The curve `playback.py` has always used. |
+| `cosine` | `(1 − cos πt) / 2` | The curve `PoseAction` and `export_action.py` have always used. |
+| `ease_in` | `t²` | Slow start, fast finish. |
+| `ease_out` | `1 − (1 − t)²` | Fast start, slow finish. |
+
 ## Playing back recorded keyframes
 
 ```bash
 python src/playback.py <action_name>
 ```
 
-Loads `keyframes/<action_name>.json`, smoothly interpolates between each keyframe using smoothstep easing (200 physics steps × 10 substeps per transition), then holds the final pose until the window is closed.
+Loads `keyframes/<action_name>.json`, smoothly interpolates between each keyframe, then holds the final pose until the window is closed.
+
+Playback honours the optional per-frame `duration_s` and `easing` fields described under [Keyframe format v2](#keyframe-format-v2).  A frame without them gets the original behaviour — 2.0 s (200 physics steps × 10 substeps per transition) with smoothstep easing — so files recorded before the studio play back exactly as they always did.
 
 ## Turning a keyframe recording into a runnable action
 
@@ -121,22 +214,28 @@ g1-actions/
 ├── models/
 │   └── g1_29dof.xml        # G1 model (free-floating base, torque actuators)
 ├── recordings/             # Real-robot arm trajectories (JSON)
-├── keyframes/              # Poses recorded with record.py (JSON)
+├── keyframes/              # Poses recorded with record.py or the studio (JSON)
 │   ├── home.json           # Saved home / resting position for the recorder
-│   └── Salute.json         # Salute recorded as keyframes
+│   ├── Salute.json         # Salute recorded as keyframes
+│   └── studio_demo.json    # Worked example of the v2 keyframe format
+├── requirements-web.txt    # Extra dependencies for OpenMind Actions
 └── src/
     ├── main.py             # Entry point — lists all available actions
     ├── record.py           # Interactive keyframe recorder (keyboard-driven)
-    ├── playback.py         # Keyframe playback with smoothstep interpolation
+    ├── playback.py         # Keyframe playback with per-frame duration/easing
     ├── simulator.py        # MuJoCo viewer loop + qpos seeding
     ├── controller.py       # PD controller (all 29 joints)
     ├── poses.py            # Named poses: STANDING_BASE, HOME, NEUTRAL, SALUTE, …
-    └── actions/
-        ├── base.py         # PoseAction (keyframe) and TrajectoryAction (recorded)
-        ├── salute.py
-        ├── wave.py
-        ├── hands_up.py
-        └── wave_recorded.py
+    ├── actions/
+    │   ├── base.py         # PoseAction (keyframe) and TrajectoryAction (recorded)
+    │   ├── salute.py
+    │   ├── wave.py
+    │   ├── hands_up.py
+    │   └── wave_recorded.py
+    └── web/                # OpenMind Actions
+        ├── server.py       # Flask API + serves the built frontend
+        ├── tools/          # One-off helpers (mesh conversion, joint dump)
+        └── frontend/       # Vite + React + TypeScript source
 ```
 
 ## Adding a new scripted action
