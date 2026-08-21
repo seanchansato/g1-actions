@@ -64,7 +64,9 @@ export const useRobotStore = create<RobotState>((set, get) => ({
 
   values: {},
   selected: null,
-  lockedGroups: new Set<JointGroup>(),
+  // Waist and legs start locked: these actions are arm gestures, and the PD
+  // controller holds non-arm joints at STANDING_BASE on the robot anyway.
+  lockedGroups: new Set<JointGroup>(["waist", "right_leg", "left_leg"]),
   dragging: false,
   readOnly: false,
 
