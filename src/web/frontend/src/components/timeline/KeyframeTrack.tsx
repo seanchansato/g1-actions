@@ -193,9 +193,9 @@ export default function KeyframeTrack({
 
   if (!frames.length) {
     return (
-      <div className="flex min-h-0 flex-1 items-center justify-center px-4 text-center text-[11px] text-zinc-600">
+      <div className="flex min-h-0 flex-1 items-center justify-center px-4 text-center text-[11px] text-[var(--text-muted)]">
         No keyframes yet — pose the robot, then hit
-        <span className="mx-1 rounded border border-[#333a45] bg-[#1b1f26] px-1 py-px text-zinc-400">
+        <span className="mx-1 rounded border border-[var(--border-strong)] bg-[var(--panel-raised)] px-1 py-px text-[var(--text-dim)]">
           + Keyframe
         </span>
         (or load a keyframe file / recording from the Action panel).
@@ -221,16 +221,16 @@ export default function KeyframeTrack({
           onPointerCancel={onRulerUp}
           onLostPointerCapture={onRulerUp}
           title="Drag to scrub the playhead"
-          className="absolute inset-x-0 top-0 cursor-ew-resize border-b border-[#22262e] bg-[#0d1015] select-none"
+          className="absolute inset-x-0 top-0 cursor-ew-resize border-b border-[var(--ruler-border)] bg-[var(--panel-sunken)] select-none"
           style={{ height: RULER_H }}
         >
           {ticks.map((t) => (
             <div
               key={t}
-              className="pointer-events-none absolute top-0 flex h-full items-center border-l border-[#2a303a] pl-1"
+              className="pointer-events-none absolute top-0 flex h-full items-center border-l border-[var(--tick-line)] pl-1"
               style={{ left: timeToX(layout, t) }}
             >
-              <span className="font-mono text-[9px] text-zinc-600 tabular-nums">
+              <span className="font-mono text-[9px] text-[var(--text-muted)] tabular-nums">
                 {t.toFixed(step < 1 ? 1 : 0)}s
               </span>
             </div>
@@ -256,8 +256,8 @@ export default function KeyframeTrack({
                   "absolute top-0 bottom-0 overflow-hidden rounded border select-none " +
                   (dragging ? "opacity-50 " : "") +
                   (selected
-                    ? "border-sky-400 bg-sky-500/15 shadow-[inset_0_0_0_1px_rgba(56,189,248,0.25)]"
-                    : "border-[#333a45] bg-[#191d24] hover:border-[#4a5462] hover:bg-[#1f242c]")
+                    ? "border-[var(--accent-400)] bg-[var(--accent-fill)] shadow-[inset_0_0_0_1px_var(--accent-ring)]"
+                    : "border-[var(--border-strong)] bg-[var(--panel-block)] hover:border-[var(--border-hover)] hover:bg-[var(--panel-block-hover)]")
                 }
                 style={{ left: b.x, width: Math.max(2, b.w - 3) }}
               >
@@ -266,7 +266,7 @@ export default function KeyframeTrack({
                     <span
                       className={
                         "min-w-0 flex-1 truncate text-[11px] font-medium " +
-                        (selected ? "text-sky-200" : "text-zinc-300")
+                        (selected ? "text-[var(--accent-fg)]" : "text-[var(--text-body)]")
                       }
                     >
                       {i + 1}. {f.label}
@@ -274,17 +274,17 @@ export default function KeyframeTrack({
                     {warns.length > 0 && (
                       <span
                         title={warns.map((w) => w.message).join("\n")}
-                        className="shrink-0 rounded bg-amber-500/20 px-1 text-[9px] font-semibold text-amber-300"
+                        className="shrink-0 rounded bg-[var(--warn-fill-strong)] px-1 text-[9px] font-semibold text-[var(--warn-fg-2)]"
                       >
                         ⚠{warns.length}
                       </span>
                     )}
                   </div>
                   <div className="flex items-baseline justify-between gap-1">
-                    <span className="font-mono text-[10px] text-zinc-500 tabular-nums">
+                    <span className="font-mono text-[10px] text-[var(--text-secondary)] tabular-nums">
                       {f.duration_s.toFixed(1)}s
                     </span>
-                    <span className="rounded bg-white/5 px-1 font-mono text-[9px] tracking-wide text-zinc-500">
+                    <span className="rounded bg-[var(--chip-bg)] px-1 font-mono text-[9px] tracking-wide text-[var(--text-secondary)]">
                       {EASING_ABBR[f.easing]}
                     </span>
                   </div>
@@ -300,8 +300,8 @@ export default function KeyframeTrack({
                   className={
                     "absolute inset-y-0 right-0 w-[7px] cursor-ew-resize border-l " +
                     (resizingId === f.id
-                      ? "border-sky-400 bg-sky-400/40"
-                      : "border-transparent bg-white/5 hover:bg-sky-400/30")
+                      ? "border-[var(--accent-400)] bg-[var(--accent-grip)]"
+                      : "border-transparent bg-[var(--chip-bg)] hover:bg-[var(--accent-grip-hover)]")
                   }
                 />
               </div>
@@ -311,7 +311,7 @@ export default function KeyframeTrack({
           {/* Reorder insertion marker. */}
           {dropIndex >= 0 && dragIndex >= 0 && (
             <div
-              className="pointer-events-none absolute top-0 bottom-0 w-0.5 bg-sky-400"
+              className="pointer-events-none absolute top-0 bottom-0 w-0.5 bg-[var(--accent-400)]"
               style={{
                 left:
                   dropIndex >= layout.blocks.length
@@ -324,10 +324,10 @@ export default function KeyframeTrack({
 
         {/* Playhead. */}
         <div
-          className="pointer-events-none absolute top-0 bottom-0 z-10 w-px bg-rose-400/90"
+          className="pointer-events-none absolute top-0 bottom-0 z-10 w-px bg-[var(--playhead-line)]"
           style={{ left: playX }}
         >
-          <div className="absolute -top-px -left-[4px] h-2 w-[9px] rounded-sm bg-rose-400" />
+          <div className="absolute -top-px -left-[4px] h-2 w-[9px] rounded-sm bg-[var(--playhead)]" />
         </div>
       </div>
     </div>

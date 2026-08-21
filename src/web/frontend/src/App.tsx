@@ -17,24 +17,28 @@ export default function App() {
   }, [load]);
 
   return (
-    <div className="flex h-full flex-col overflow-hidden bg-[#0b0d10] text-zinc-300">
+    <div className="flex h-full flex-col overflow-hidden bg-[var(--app-bg)] text-[var(--text-body)]">
       <Header />
       <div className="flex min-h-0 flex-1">
         <main className="relative min-w-0 flex-1">
           {readOnly && (
-            <div className="pointer-events-none absolute top-2 left-1/2 z-10 -translate-x-1/2 rounded border border-amber-500/40 bg-amber-500/15 px-2 py-1 text-[11px] font-medium text-amber-200 backdrop-blur-sm">
+            <div className="pointer-events-none absolute top-2 left-1/2 z-10 -translate-x-1/2 rounded border border-[var(--warn-edge)] bg-[var(--warn-fill)] px-2 py-1 text-[11px] font-medium text-[var(--warn-fg)] backdrop-blur-sm">
               recording — read-only
             </div>
           )}
           {status === "ready" ? (
             <Viewport />
           ) : (
-            <div className="flex h-full items-center justify-center text-xs text-zinc-500">
+            <div className="flex h-full items-center justify-center text-xs text-[var(--text-secondary)]">
               {status === "error" ? (
                 <div className="max-w-md text-center">
-                  <div className="mb-1 font-medium text-red-400">Failed to load robot model</div>
-                  <div className="font-mono text-[11px] break-all text-zinc-500">{error}</div>
-                  <div className="mt-2 text-zinc-600">
+                  <div className="mb-1 font-medium text-[var(--danger-fg)]">
+                    Failed to load robot model
+                  </div>
+                  <div className="font-mono text-[11px] break-all text-[var(--text-secondary)]">
+                    {error}
+                  </div>
+                  <div className="mt-2 text-[var(--text-muted)]">
                     Is the backend running on http://127.0.0.1:8410?
                   </div>
                 </div>
@@ -44,7 +48,7 @@ export default function App() {
             </div>
           )}
         </main>
-        <aside className="flex w-[340px] shrink-0 flex-col border-l border-[#262b34] bg-[#12151a]">
+        <aside className="flex w-[340px] shrink-0 flex-col border-l border-[var(--border)] bg-[var(--panel-alt)]">
           <JointPanel />
           <ActionPanel />
         </aside>

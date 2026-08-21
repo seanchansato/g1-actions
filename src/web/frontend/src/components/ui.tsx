@@ -20,11 +20,13 @@ export function TinyButton({
 }) {
   const toneClass =
     tone === "primary"
-      ? "border-sky-600/60 bg-sky-500/15 text-sky-200 hover:border-sky-500 hover:bg-sky-500/25"
+      ? "border-[var(--accent-edge)] bg-[var(--accent-fill)] text-[var(--accent-fg)] hover:border-[var(--accent-500)] hover:bg-[var(--accent-fill-hover)]"
       : tone === "danger"
-        ? "border-[#333a45] bg-[#1b1f26] text-zinc-300 hover:border-red-500/60 hover:bg-red-500/15 hover:text-red-300"
-        : "border-[#333a45] bg-[#1b1f26] text-zinc-300 hover:border-[#4a5462] hover:bg-[#242a33] hover:text-zinc-100";
-  const activeClass = active ? " border-sky-500 bg-sky-500/20 text-sky-200" : "";
+        ? "border-[var(--border-strong)] bg-[var(--panel-raised)] text-[var(--text-body)] hover:border-[var(--danger-edge)] hover:bg-[var(--danger-fill)] hover:text-[var(--danger-fg-2)]"
+        : "border-[var(--border-strong)] bg-[var(--panel-raised)] text-[var(--text-body)] hover:border-[var(--border-hover)] hover:bg-[var(--panel-raised-hover)] hover:text-[var(--text-strong)]";
+  const activeClass = active
+    ? " border-[var(--accent-500)] bg-[var(--accent-fill-strong)] text-[var(--accent-fg)]"
+    : "";
   return (
     <button
       type="button"
@@ -46,11 +48,11 @@ export function TinyButton({
 
 export function PanelLabel({ children }: { children: ReactNode }) {
   return (
-    <span className="text-[10px] font-semibold tracking-wider text-zinc-500 uppercase">
+    <span className="text-[10px] font-semibold tracking-wider text-[var(--text-secondary)] uppercase">
       {children}
     </span>
   );
 }
 
 export const inputClass =
-  "rounded border border-[#333a45] bg-[#0f1216] px-1.5 py-1 text-[11px] text-zinc-200 outline-none focus:border-sky-500 disabled:opacity-40";
+  "rounded border border-[var(--border-strong)] bg-[var(--input-bg)] px-1.5 py-1 text-[11px] text-[var(--text-primary)] outline-none focus:border-[var(--accent-500)] disabled:opacity-40";

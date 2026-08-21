@@ -5,6 +5,19 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>OpenMind Actions</title>
     <link rel="icon" type="image/png" href="/favicon.png" />
+    <script>
+      // Apply the stored theme before the bundle loads so there's no flash of
+      // the wrong palette. Mirrors src/store/theme.ts (key "om-theme",
+      // default "dark").
+      (function () {
+        try {
+          var t = localStorage.getItem("om-theme");
+          document.documentElement.classList.toggle("dark", t !== "light");
+        } catch (e) {
+          document.documentElement.classList.add("dark");
+        }
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

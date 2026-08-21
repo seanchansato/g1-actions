@@ -21,16 +21,16 @@ export default function JointPanel() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex h-8 shrink-0 items-center justify-between border-b border-[#262b34] px-2.5">
-        <span className="text-[10px] font-semibold tracking-wider text-zinc-500 uppercase">
+      <div className="flex h-8 shrink-0 items-center justify-between border-b border-[var(--border)] px-2.5">
+        <span className="text-[10px] font-semibold tracking-wider text-[var(--text-secondary)] uppercase">
           Joints
         </span>
         {readOnly ? (
-          <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[9px] font-semibold tracking-wide text-amber-300 uppercase">
+          <span className="rounded bg-[var(--warn-fill)] px-1.5 py-0.5 text-[9px] font-semibold tracking-wide text-[var(--warn-fg-2)] uppercase">
             recording — read-only
           </span>
         ) : (
-          <span className="text-[10px] text-zinc-600">{joints.length} DOF</span>
+          <span className="text-[10px] text-[var(--text-muted)]">{joints.length} DOF</span>
         )}
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto">

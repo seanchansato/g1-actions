@@ -130,17 +130,17 @@ export default function TimelineDock() {
 
   return (
     <footer
-      className="flex shrink-0 flex-col border-t border-[#262b34] bg-[#101318]"
+      className="flex shrink-0 flex-col border-t border-[var(--border)] bg-[var(--panel-bg)]"
       style={{ height: DOCK_H + (showWarnings ? WARNINGS_H : 0) }}
     >
       {recording ? (
         <>
-          <div className="flex h-9 shrink-0 items-center gap-1.5 border-b border-[#262b34] px-2">
-            <span className="text-[10px] font-semibold tracking-wider text-zinc-500 uppercase">
+          <div className="flex h-9 shrink-0 items-center gap-1.5 border-b border-[var(--border)] px-2">
+            <span className="text-[10px] font-semibold tracking-wider text-[var(--text-secondary)] uppercase">
               Playback
             </span>
             <div className="ml-auto flex items-center gap-1.5">
-              <span className="font-mono text-[11px] text-zinc-400 tabular-nums">
+              <span className="font-mono text-[11px] text-[var(--text-dim)] tabular-nums">
                 {playhead.toFixed(2)} / {total.toFixed(2)} s
               </span>
               <button
@@ -149,8 +149,8 @@ export default function TimelineDock() {
                 className={
                   "rounded border px-2 py-1 text-[11px] " +
                   (looping
-                    ? "border-sky-500 bg-sky-500/20 text-sky-200"
-                    : "border-[#333a45] bg-[#1b1f26] text-zinc-300")
+                    ? "border-[var(--accent-500)] bg-[var(--accent-fill-strong)] text-[var(--accent-fg)]"
+                    : "border-[var(--border-strong)] bg-[var(--panel-raised)] text-[var(--text-body)]")
                 }
               >
                 loop
@@ -158,7 +158,7 @@ export default function TimelineDock() {
               <button
                 type="button"
                 onClick={() => useTimelineStore.getState().togglePlay()}
-                className="rounded border border-sky-600/60 bg-sky-500/15 px-2 py-1 text-[11px] text-sky-200"
+                className="rounded border border-[var(--accent-edge)] bg-[var(--accent-fill)] px-2 py-1 text-[11px] text-[var(--accent-fg)]"
               >
                 {playing ? "pause" : "play"}
               </button>

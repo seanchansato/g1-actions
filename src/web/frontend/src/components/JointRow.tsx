@@ -36,21 +36,22 @@ export default function JointRow({ meta, locked }: Props) {
       className={
         "cursor-default border-l-2 px-2.5 py-1.5 transition-colors " +
         (selected
-          ? "border-sky-400 bg-sky-400/10"
-          : "border-transparent hover:bg-white/[0.03]")
+          ? "border-[var(--accent-400)] bg-[var(--accent-fill-soft)]"
+          : "border-transparent hover:bg-[var(--hover-overlay-weak)]")
       }
     >
       <div className="flex items-baseline justify-between gap-2">
         <span
           className={
-            "truncate font-mono text-[11px] " + (selected ? "text-sky-300" : "text-zinc-300")
+            "truncate font-mono text-[11px] " +
+            (selected ? "text-[var(--accent-fg-2)]" : "text-[var(--text-body)]")
           }
           title={meta.joint_name}
         >
           {shortName}
         </span>
         <div className="flex shrink-0 items-baseline gap-1.5">
-          <span className="text-[10px] text-zinc-500 tabular-nums">
+          <span className="text-[10px] text-[var(--text-secondary)] tabular-nums">
             {fmt(radToDeg(value), 1)}°
           </span>
           <input
@@ -73,13 +74,13 @@ export default function JointRow({ meta, locked }: Props) {
             onKeyDown={(e) => {
               if (e.key === "Enter") (e.target as HTMLInputElement).blur();
             }}
-            className="w-[68px] rounded border border-[#333a45] bg-[#0f1216] px-1 py-0.5 text-right font-mono text-[11px] text-zinc-200 tabular-nums outline-none focus:border-sky-500 disabled:opacity-40"
+            className="w-[68px] rounded border border-[var(--border-strong)] bg-[var(--input-bg)] px-1 py-0.5 text-right font-mono text-[11px] text-[var(--text-primary)] tabular-nums outline-none focus:border-[var(--accent-500)] disabled:opacity-40"
           />
         </div>
       </div>
 
       <div className="mt-1 flex items-center gap-1.5">
-        <span className="w-[42px] shrink-0 text-right font-mono text-[9px] text-zinc-600 tabular-nums">
+        <span className="w-[42px] shrink-0 text-right font-mono text-[9px] text-[var(--text-muted)] tabular-nums">
           {lo.toFixed(2)}
         </span>
         <input
@@ -92,7 +93,7 @@ export default function JointRow({ meta, locked }: Props) {
           onChange={(e) => setValue(meta.name, Number(e.target.value))}
           className="min-w-0 flex-1"
         />
-        <span className="w-[42px] shrink-0 font-mono text-[9px] text-zinc-600 tabular-nums">
+        <span className="w-[42px] shrink-0 font-mono text-[9px] text-[var(--text-muted)] tabular-nums">
           {hi.toFixed(2)}
         </span>
       </div>

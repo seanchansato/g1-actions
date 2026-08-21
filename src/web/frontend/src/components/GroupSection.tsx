@@ -44,22 +44,23 @@ export default function GroupSection({ group, joints, defaultOpen }: Props) {
   const readOnly = useRobotStore((s) => s.readOnly);
 
   return (
-    <section className="border-b border-[#20242c]">
+    <section className="border-b border-[var(--border-subtle)]">
       <div
         className={
-          "flex h-8 items-center gap-1.5 px-2 " + (locked ? "bg-amber-500/[0.07]" : "bg-[#151920]")
+          "flex h-8 items-center gap-1.5 px-2 " +
+          (locked ? "bg-[var(--warn-tint)]" : "bg-[var(--panel-header)]")
         }
       >
         <button
           type="button"
           onClick={() => setOpen((v) => !v)}
-          className="flex min-w-0 flex-1 items-center gap-1.5 text-left text-zinc-400 hover:text-zinc-200"
+          className="flex min-w-0 flex-1 items-center gap-1.5 text-left text-[var(--text-dim)] hover:text-[var(--text-primary)]"
         >
           <Chevron open={open} />
           <span className="truncate text-[11px] font-semibold tracking-wide uppercase">
             {GROUP_LABELS[group]}
           </span>
-          <span className="text-[10px] text-zinc-600">{joints.length}</span>
+          <span className="text-[10px] text-[var(--text-muted)]">{joints.length}</span>
         </button>
         <button
           type="button"
@@ -73,8 +74,8 @@ export default function GroupSection({ group, joints, defaultOpen }: Props) {
           className={
             "rounded p-1 transition-colors " +
             (locked
-              ? "bg-amber-500/15 text-amber-400 hover:bg-amber-500/25"
-              : "text-zinc-600 hover:bg-white/5 hover:text-zinc-300")
+              ? "bg-[var(--warn-fill)] text-[var(--warn-fg-3)] hover:bg-[var(--warn-fill-strong)]"
+              : "text-[var(--text-muted)] hover:bg-[var(--hover-overlay)] hover:text-[var(--text-body)]")
           }
         >
           <LockIcon locked={locked} />

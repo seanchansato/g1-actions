@@ -1,11 +1,215 @@
 @import "tailwindcss";
 
+/* The theme is class-driven (see src/store/theme.ts), not OS-driven, so point
+ * Tailwind's `dark:` variant at .dark rather than prefers-color-scheme. No
+ * component needs it today — the palette below does the work — but this keeps
+ * any future `dark:` utility honest with the toggle. */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Tailwind color utilities (bg-panel, border-edge, …) aliased onto the
+ * semantic tokens below, so they follow the theme if they're ever used. */
 @theme {
-  --color-panel: #14171c;
-  --color-panel-2: #191d24;
-  --color-edge: #262b34;
-  --color-viewport: #0c0e12;
-  --color-accent: #38bdf8;
+  --color-panel: var(--panel-bg);
+  --color-panel-2: var(--panel-block);
+  --color-edge: var(--border);
+  --color-viewport: var(--scene-bg);
+  --color-accent: var(--accent-400);
+}
+
+/* ───────────────────────────────────────────────────────────────────────────
+ * Semantic theme tokens.
+ *
+ * `:root` carries the LIGHT palette; `html.dark` overrides with the DARK one.
+ * The dark values are the studio's original hard-coded hexes, so dark mode is
+ * pixel-identical to the pre-theming build. Components reference these through
+ * Tailwind arbitrary values, e.g. `bg-[var(--panel-bg)]`.
+ *
+ * The `dark` class is written onto <html> by the inline bootstrap script in
+ * index.html (before first paint) and thereafter by src/store/theme.ts.
+ * ───────────────────────────────────────────────────────────────────────── */
+:root {
+  color-scheme: light;
+
+  /* Surfaces */
+  --app-bg: #f4f5f7;
+  --scene-bg: #dde1e8;
+  --panel-bg: #ffffff;
+  --panel-alt: #fafbfc;
+  --panel-sunken: #eef0f4;
+  --panel-header: #f1f3f6;
+  --panel-raised: #f3f5f8;
+  --panel-raised-hover: #e7eaf0;
+  --panel-block: #f6f8fa;
+  --panel-block-hover: #eef1f5;
+  --strip-bg: #f1f3f6;
+  --input-bg: #ffffff;
+  --overlay-bg: rgb(255 255 255 / 0.88);
+  --overlay-bg-strong: rgb(255 255 255 / 0.93);
+  --shadow-popover:
+    0 10px 30px rgb(15 23 42 / 0.16), 0 2px 8px rgb(15 23 42 / 0.08);
+
+  /* Borders */
+  --border: #e1e4ea;
+  --border-subtle: #e8eaef;
+  --border-strong: #c8ced8;
+  --border-hover: #9aa3b1;
+  --ruler-border: #e4e7ec;
+  --tick-line: #d8dce3;
+
+  /* Text — strong → muted */
+  --text-strong: #18181b;
+  --text-primary: #27272a;
+  --text-body: #3f3f46;
+  --text-dim: #4b5158;
+  --text-secondary: #5c6270;
+  --text-muted: #71767f;
+
+  /* Accent (sky) */
+  --accent-400: #0ea5e9;
+  --accent-500: #0284c7;
+  --accent-fg: #075985;
+  --accent-fg-2: #0369a1;
+  --accent-fill-soft: rgb(14 165 233 / 0.1);
+  --accent-fill: rgb(14 165 233 / 0.12);
+  --accent-fill-strong: rgb(14 165 233 / 0.16);
+  --accent-fill-hover: rgb(14 165 233 / 0.22);
+  --accent-edge: rgb(2 132 199 / 0.5);
+  --accent-edge-soft: rgb(2 132 199 / 0.35);
+  --accent-ring: rgb(14 165 233 / 0.3);
+  --accent-grip: rgb(14 165 233 / 0.45);
+  --accent-grip-hover: rgb(14 165 233 / 0.3);
+  /* Recording trace polylines — alpha baked in (SVG stroke). */
+  --accent-trace: rgb(2 132 199 / 0.45);
+
+  /* Warning (amber) */
+  --warn-fg: #92400e;
+  --warn-fg-2: #b45309;
+  --warn-fg-3: #b45309;
+  --warn-tint: rgb(245 158 11 / 0.12);
+  --warn-fill-soft: rgb(245 158 11 / 0.14);
+  --warn-fill: rgb(245 158 11 / 0.18);
+  --warn-fill-strong: rgb(245 158 11 / 0.24);
+  --warn-edge: rgb(180 83 9 / 0.4);
+  --warn-edge-strong: rgb(180 83 9 / 0.6);
+
+  /* Danger (red) */
+  --danger-fg: #dc2626;
+  --danger-fg-2: #b91c1c;
+  --danger-fill: rgb(239 68 68 / 0.12);
+  --danger-edge: rgb(220 38 38 / 0.5);
+
+  /* Success (emerald) */
+  --ok-fg: #047857;
+
+  /* Playhead (rose) */
+  --playhead: #e11d48;
+  --playhead-line: rgb(225 29 72 / 0.9);
+
+  /* Neutral overlays (were white/5 etc.) */
+  --hover-overlay: rgb(24 24 27 / 0.05);
+  --hover-overlay-weak: rgb(24 24 27 / 0.035);
+  --chip-bg: rgb(24 24 27 / 0.06);
+
+  /* Chrome */
+  --scrollbar-thumb: #c2c8d1;
+  --range-track: #d3d8df;
+  --range-thumb: #6b7280;
+
+  /* three.js scene (read by Viewport.tsx via a mirrored TS map) */
+  --scene-grid-cell: #c6cdd7;
+  --scene-grid-section: #99a3b1;
+}
+
+html.dark {
+  color-scheme: dark;
+
+  /* Surfaces */
+  --app-bg: #0b0d10;
+  --scene-bg: #0c0e12;
+  --panel-bg: #101318;
+  --panel-alt: #12151a;
+  --panel-sunken: #0d1015;
+  --panel-header: #151920;
+  --panel-raised: #1b1f26;
+  --panel-raised-hover: #242a33;
+  --panel-block: #191d24;
+  --panel-block-hover: #1f242c;
+  --strip-bg: #12161c;
+  --input-bg: #0f1216;
+  --overlay-bg: rgb(16 19 24 / 0.85);
+  --overlay-bg-strong: rgb(16 19 24 / 0.9);
+  --shadow-popover:
+    0 10px 30px rgb(0 0 0 / 0.6), 0 2px 8px rgb(0 0 0 / 0.4);
+
+  /* Borders */
+  --border: #262b34;
+  --border-subtle: #20242c;
+  --border-strong: #333a45;
+  --border-hover: #4a5462;
+  --ruler-border: #22262e;
+  --tick-line: #2a303a;
+
+  /* Text — zinc-100 → zinc-600 */
+  --text-strong: #f4f4f5;
+  --text-primary: #e4e4e7;
+  --text-body: #d4d4d8;
+  --text-dim: #a1a1aa;
+  --text-secondary: #71717a;
+  --text-muted: #52525b;
+
+  /* Accent (sky) */
+  --accent-400: #38bdf8;
+  --accent-500: #0ea5e9;
+  --accent-fg: #bae6fd;
+  --accent-fg-2: #7dd3fc;
+  --accent-fill-soft: rgb(56 189 248 / 0.1);
+  --accent-fill: rgb(56 189 248 / 0.15);
+  --accent-fill-strong: rgb(56 189 248 / 0.2);
+  --accent-fill-hover: rgb(56 189 248 / 0.25);
+  --accent-edge: rgb(2 132 199 / 0.6);
+  --accent-edge-soft: rgb(14 165 233 / 0.4);
+  --accent-ring: rgb(56 189 248 / 0.25);
+  --accent-grip: rgb(56 189 248 / 0.4);
+  --accent-grip-hover: rgb(56 189 248 / 0.3);
+  --accent-trace: rgb(56 189 248 / 0.35);
+
+  /* Warning (amber) */
+  --warn-fg: #fde68a;
+  --warn-fg-2: #fcd34d;
+  --warn-fg-3: #fbbf24;
+  --warn-tint: rgb(245 158 11 / 0.07);
+  --warn-fill-soft: rgb(245 158 11 / 0.1);
+  --warn-fill: rgb(245 158 11 / 0.15);
+  --warn-fill-strong: rgb(245 158 11 / 0.2);
+  --warn-edge: rgb(245 158 11 / 0.4);
+  --warn-edge-strong: rgb(245 158 11 / 0.6);
+
+  /* Danger (red) */
+  --danger-fg: #f87171;
+  --danger-fg-2: #fca5a5;
+  --danger-fill: rgb(239 68 68 / 0.15);
+  --danger-edge: rgb(239 68 68 / 0.6);
+
+  /* Success (emerald) */
+  --ok-fg: #34d399;
+
+  /* Playhead (rose) */
+  --playhead: #fb7185;
+  --playhead-line: rgb(251 113 133 / 0.9);
+
+  /* Neutral overlays */
+  --hover-overlay: rgb(255 255 255 / 0.05);
+  --hover-overlay-weak: rgb(255 255 255 / 0.03);
+  --chip-bg: rgb(255 255 255 / 0.05);
+
+  /* Chrome */
+  --scrollbar-thumb: #3a414d;
+  --range-track: #333a45;
+  --range-thumb: #9aa4b2;
+
+  /* three.js scene */
+  --scene-grid-cell: #242a33;
+  --scene-grid-section: #39414d;
 }
 
 html,
@@ -16,25 +220,25 @@ body,
 
 body {
   margin: 0;
-  background: #0b0d10;
-  color: #d4d4d8;
+  background: var(--app-bg);
+  color: var(--text-body);
   font-family: ui-sans-serif, system-ui, "Segoe UI", Roboto, sans-serif;
   font-size: 13px;
   -webkit-font-smoothing: antialiased;
   overscroll-behavior: none;
 }
 
-/* Compact dark scrollbars for the sidebar. */
+/* Compact scrollbars for the sidebar. */
 * {
   scrollbar-width: thin;
-  scrollbar-color: #3a414d transparent;
+  scrollbar-color: var(--scrollbar-thumb) transparent;
 }
 *::-webkit-scrollbar {
   width: 9px;
   height: 9px;
 }
 *::-webkit-scrollbar-thumb {
-  background: #3a414d;
+  background: var(--scrollbar-thumb);
   border-radius: 5px;
 }
 *::-webkit-scrollbar-track {
@@ -52,12 +256,12 @@ input[type="range"] {
 input[type="range"]::-webkit-slider-runnable-track {
   height: 3px;
   border-radius: 2px;
-  background: #333a45;
+  background: var(--range-track);
 }
 input[type="range"]::-moz-range-track {
   height: 3px;
   border-radius: 2px;
-  background: #333a45;
+  background: var(--range-track);
 }
 input[type="range"]::-webkit-slider-thumb {
   -webkit-appearance: none;
@@ -66,7 +270,7 @@ input[type="range"]::-webkit-slider-thumb {
   height: 11px;
   margin-top: -4px;
   border-radius: 50%;
-  background: #9aa4b2;
+  background: var(--range-thumb);
   border: none;
 }
 input[type="range"]::-moz-range-thumb {
@@ -74,13 +278,13 @@ input[type="range"]::-moz-range-thumb {
   height: 11px;
   border: none;
   border-radius: 50%;
-  background: #9aa4b2;
+  background: var(--range-thumb);
 }
 input[type="range"]:hover::-webkit-slider-thumb {
-  background: #38bdf8;
+  background: var(--accent-400);
 }
 input[type="range"]:hover::-moz-range-thumb {
-  background: #38bdf8;
+  background: var(--accent-400);
 }
 input[type="range"]:disabled {
   cursor: not-allowed;

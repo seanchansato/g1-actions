@@ -52,7 +52,7 @@ function DurationInput({ frame }: { frame: TimelineFrame | null }) {
         title="Seconds taken to reach the selected keyframe (0.1 – 30)"
         className={inputClass + " w-16 text-right font-mono tabular-nums"}
       />
-      <span className="text-[10px] text-zinc-600">s</span>
+      <span className="text-[10px] text-[var(--text-muted)]">s</span>
     </div>
   );
 }
@@ -111,7 +111,7 @@ export default function TimelineToolbar({
   const store = useTimelineStore;
 
   return (
-    <div className="flex h-9 shrink-0 items-center gap-1.5 border-b border-[#262b34] px-2">
+    <div className="flex h-9 shrink-0 items-center gap-1.5 border-b border-[var(--border)] px-2">
       <TinyButton
         onClick={() => store.getState().addFrameFromPose()}
         disabled={!ready || readOnly}
@@ -136,7 +136,7 @@ export default function TimelineToolbar({
         Delete
       </TinyButton>
 
-      <div className="mx-0.5 h-5 w-px bg-[#262b34]" />
+      <div className="mx-0.5 h-5 w-px bg-[var(--border)]" />
 
       <input
         type="text"
@@ -168,7 +168,7 @@ export default function TimelineToolbar({
       </select>
       <DurationInput frame={readOnly ? null : selected} />
 
-      <div className="mx-0.5 h-5 w-px bg-[#262b34]" />
+      <div className="mx-0.5 h-5 w-px bg-[var(--border)]" />
 
       <TinyButton
         onClick={onToggleWarnings}
@@ -180,16 +180,18 @@ export default function TimelineToolbar({
             : "No warnings"
         }
       >
-        <span className={warningCount ? "text-amber-300" : "text-zinc-500"}>
+        <span
+          className={warningCount ? "text-[var(--warn-fg-2)]" : "text-[var(--text-secondary)]"}
+        >
           ⚠ {warningCount}
         </span>
       </TinyButton>
 
       <div className="ml-auto flex items-center gap-1.5">
-        <span className="font-mono text-[11px] text-zinc-400 tabular-nums">
+        <span className="font-mono text-[11px] text-[var(--text-dim)] tabular-nums">
           {playhead.toFixed(2)} / {total.toFixed(2)} s
         </span>
-        <span className="text-[10px] text-zinc-600">{frames.length} kf</span>
+        <span className="text-[10px] text-[var(--text-muted)]">{frames.length} kf</span>
         <TinyButton
           onClick={() => store.getState().setLooping(!looping)}
           active={looping}

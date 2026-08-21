@@ -98,16 +98,16 @@ export default function RecordingLane({
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-1.5 px-2 pt-1 pb-2">
       <div className="flex items-center gap-2">
-        <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-amber-300 uppercase">
+        <span className="rounded bg-[var(--warn-fill)] px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-[var(--warn-fg-2)] uppercase">
           recording — read-only
         </span>
-        <span className="truncate font-mono text-[11px] text-zinc-300">{rec.name}</span>
-        <span className="shrink-0 font-mono text-[10px] text-zinc-500 tabular-nums">
+        <span className="truncate font-mono text-[11px] text-[var(--text-body)]">{rec.name}</span>
+        <span className="shrink-0 font-mono text-[10px] text-[var(--text-secondary)] tabular-nums">
           {rec.frames.length} frames · {duration.toFixed(2)} s · {rec.joint_names.length} joints
         </span>
 
         <div className="ml-auto flex items-center gap-1.5">
-          <label className="text-[10px] text-zinc-500">Extract</label>
+          <label className="text-[10px] text-[var(--text-secondary)]">Extract</label>
           <input
             type="number"
             min={MIN_EXTRACT_FRAMES}
@@ -131,7 +131,7 @@ export default function RecordingLane({
             className={
               inputClass +
               " w-14 text-right font-mono tabular-nums " +
-              (validN ? "" : "border-amber-500/60")
+              (validN ? "" : "border-[var(--warn-edge-strong)]")
             }
           />
           <TinyButton
@@ -160,7 +160,7 @@ export default function RecordingLane({
         onPointerCancel={onUp}
         onLostPointerCapture={onUp}
         title="Drag to scrub the recording"
-        className="relative min-h-0 flex-1 cursor-ew-resize overflow-hidden rounded border border-[#333a45] bg-[#12161c] select-none"
+        className="relative min-h-0 flex-1 cursor-ew-resize overflow-hidden rounded border border-[var(--border-strong)] bg-[var(--strip-bg)] select-none"
       >
         <svg
           viewBox="0 0 1000 100"
@@ -172,18 +172,18 @@ export default function RecordingLane({
               key={i}
               points={pts}
               fill="none"
-              stroke="#38bdf8"
-              strokeOpacity={0.35}
+              // Themed via CSS (presentation attributes can't take var()).
+              className="stroke-[var(--accent-trace)]"
               strokeWidth={1}
               vectorEffect="non-scaling-stroke"
             />
           ))}
         </svg>
         <div
-          className="pointer-events-none absolute inset-y-0 w-px bg-rose-400"
+          className="pointer-events-none absolute inset-y-0 w-px bg-[var(--playhead)]"
           style={{ left: `${pct}%` }}
         >
-          <div className="absolute -top-px -left-[4px] h-2 w-[9px] rounded-sm bg-rose-400" />
+          <div className="absolute -top-px -left-[4px] h-2 w-[9px] rounded-sm bg-[var(--playhead)]" />
         </div>
       </div>
     </div>
