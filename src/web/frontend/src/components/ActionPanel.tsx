@@ -22,8 +22,6 @@ import {
   downloadJson,
   fetchKeyframeDoc,
   fetchKeyframeList,
-  fetchRecording,
-  fetchRecordingList,
   sampleRecording,
 } from "../lib/api";
 import {
@@ -31,7 +29,6 @@ import {
   framesToDoc,
   type KeyframeDoc,
   type KeyframeListEntry,
-  type RecordingListEntry,
 } from "../lib/keyframes";
 import { useRobotStore } from "../store/robotStore";
 import { useTimelineStore } from "../store/timelineStore";
@@ -57,9 +54,7 @@ export default function ActionPanel() {
   const [busy, setBusy] = useState(false);
 
   const [keyframeList, setKeyframeList] = useState<KeyframeListEntry[]>([]);
-  const [recordingList, setRecordingList] = useState<RecordingListEntry[]>([]);
   const [pickKeyframe, setPickKeyframe] = useState("");
-  const [pickRecording, setPickRecording] = useState("");
 
   const [open, setOpen] = useState<Section | null>(null);
   /** Wraps the bar *and* the popover, so clicks inside either don't dismiss. */
@@ -67,11 +62,9 @@ export default function ActionPanel() {
 
   const refreshLists = useCallback(async () => {
     try {
-      const [kf, rec] = await Promise.all([fetchKeyframeList(), fetchRecordingList()]);
+      const kf = await fetchKeyframeList();
       setKeyframeList(kf);
-      setRecordingList(rec);
       setPickKeyframe((cur) => cur || (kf[0]?.name ?? ""));
-      setPickRecording((cur) => cur || (rec[0]?.name ?? ""));
     } catch (e) {
       setStatus({ tone: "err", text: e instanceof Error ? e.message : String(e) });
     }
@@ -109,12 +102,6 @@ export default function ActionPanel() {
 
   const fail = (e: unknown) =>
     setStatus({ tone: "err", text: e instanceof Error ? e.message : String(e) });
-
-  const downloadKeyframeFile = () => {
-    const clean = name.trim();
-    downloadJson(`${clean}.json`, buildDoc());
-    setStatus({ tone: "ok", text: `Downloaded ${clean}.json (${frames.length} keyframes)` });
-  };
 
   /** Sample the timeline server-side (no repo write) and download the result. */
   const downloadRecordingFile = async () => {
@@ -175,23 +162,6 @@ export default function ActionPanel() {
           `Loaded ${loaded.length} frames from keyframes/${pickKeyframe}.json ` +
           `(v${doc.version ?? 1})` +
           (notes.length ? ` — ${notes.join(", ")}` : ""),
-      });
-    } catch (e) {
-      fail(e);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const loadRecordingFile = async () => {
-    if (!pickRecording) return;
-    setBusy(true);
-    try {
-      const doc = await fetchRecording(pickRecording);
-      useTimelineStore.getState().loadRecordingDoc(pickRecording, doc);
-      setStatus({
-        tone: "info",
-        text: `Previewing recordings/${pickRecording}.json — read-only until you extract or exit`,
       });
     } catch (e) {
       fail(e);
@@ -264,14 +234,6 @@ export default function ActionPanel() {
       <div className="flex flex-wrap gap-1.5">
         <TinyButton
           tone="primary"
-          disabled={!canExport}
-          onClick={downloadKeyframeFile}
-          title="Download the editable keyframe file — load it back into the studio later, or play it in sim with playback.py"
-        >
-          ↓ Keyframes .json
-        </TinyButton>
-        <TinyButton
-          tone="primary"
           disabled={!canExport || busy}
           onClick={() => void downloadRecordingFile()}
           title={`Download the ${BAKE_RATE_HZ} Hz trajectory file that runs on the real robot (arm joints only)`}
@@ -281,10 +243,10 @@ export default function ActionPanel() {
       </div>
 
       <div className="text-[10px] leading-snug text-[var(--text-muted)]">
-        Both files download to your computer — nothing is written into the
-        project folders. The robot recording samples the timeline at{" "}
-        {BAKE_RATE_HZ} Hz and keeps the 14 arm joints only (waist and legs are
-        dropped). Locked groups export as STANDING_BASE.
+        Downloads to your computer — nothing is written into the project
+        folders. The recording samples the timeline at {BAKE_RATE_HZ} Hz and
+        keeps the 14 arm joints only (waist and legs are dropped). Locked
+        groups export as the standing pose.
       </div>
 
       {feedback}
@@ -316,29 +278,6 @@ export default function ActionPanel() {
         </TinyButton>
       </div>
 
-      <div className="flex items-center gap-1.5">
-        <select
-          value={pickRecording}
-          onChange={(e) => setPickRecording(e.target.value)}
-          className={inputClass + " min-w-0 flex-1"}
-          title="Robot recordings in recordings/"
-        >
-          {recordingList.length === 0 && <option value="">(none)</option>}
-          {recordingList.map((r) => (
-            <option key={r.name} value={r.name}>
-              {r.name} · {r.num_frames ?? "?"}f · {r.duration_s ?? "?"}s
-            </option>
-          ))}
-        </select>
-        <TinyButton
-          disabled={!pickRecording || busy}
-          onClick={() => void loadRecordingFile()}
-          title="Open a recording in read-only preview; extract keyframes from it in the timeline"
-        >
-          Load
-        </TinyButton>
-      </div>
-
       {feedback}
     </div>
   );
@@ -360,7 +299,7 @@ export default function ActionPanel() {
         <TinyButton
           active={open === "load"}
           onClick={() => setOpen((v) => (v === "load" ? null : "load"))}
-          title="Load keyframes, or preview a robot recording"
+          title="Load a keyframe file into the timeline"
         >
           Load
         </TinyButton>

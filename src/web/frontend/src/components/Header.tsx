@@ -105,13 +105,6 @@ export default function Header() {
         <Button onClick={() => applyPose("HOME")} disabled={!ready} title="Apply the HOME pose">
           HOME
         </Button>
-        <Button
-          onClick={() => applyPose("STANDING_BASE")}
-          disabled={!ready}
-          title="Apply the STANDING_BASE pose"
-        >
-          STANDING_BASE
-        </Button>
       </div>
 
       <div className="mx-1 h-5 w-px bg-[var(--border)]" />
