@@ -24,7 +24,6 @@ export default function TimelineDock() {
   const selectedFrame = useTimelineStore((s) => s.selectedFrame);
   const playhead = useTimelineStore((s) => s.playhead);
   const playing = useTimelineStore((s) => s.playing);
-  const looping = useTimelineStore((s) => s.looping);
   const recording = useTimelineStore((s) => s.readOnlyRecording);
   const threshold = useTimelineStore((s) => s.velocityThreshold);
   const ready = useRobotStore((s) => s.status === "ready");
@@ -212,18 +211,6 @@ export default function TimelineDock() {
               </span>
               <button
                 type="button"
-                onClick={() => useTimelineStore.getState().setLooping(!looping)}
-                className={
-                  "rounded border px-2 py-1 text-[11px] " +
-                  (looping
-                    ? "border-[var(--accent-500)] bg-[var(--accent-fill-strong)] text-[var(--accent-fg)]"
-                    : "border-[var(--border-strong)] bg-[var(--panel-raised)] text-[var(--text-body)]")
-                }
-              >
-                loop
-              </button>
-              <button
-                type="button"
                 onClick={() => useTimelineStore.getState().togglePlay()}
                 className="rounded border border-[var(--accent-edge)] bg-[var(--accent-fill)] px-2 py-1 text-[11px] text-[var(--accent-fg)]"
               >
@@ -241,7 +228,6 @@ export default function TimelineDock() {
             playhead={playhead}
             total={total}
             playing={playing}
-            looping={looping}
             readOnly={false}
             ready={ready}
             warningCount={warnings.length}

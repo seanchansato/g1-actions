@@ -91,22 +91,12 @@ function UndoIcon({ redo = false }: { redo?: boolean }) {
   );
 }
 
-function LoopIcon() {
-  return (
-    <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth={1.5}>
-      <path d="M3 8a5 5 0 0 1 5-5h5M13 8a5 5 0 0 1-5 5H3" />
-      <path d="M11 1.5 13.5 3 11 4.5M5 11.5 2.5 13 5 14.5" />
-    </svg>
-  );
-}
-
 interface Props {
   frames: TimelineFrame[];
   selected: TimelineFrame | null;
   playhead: number;
   total: number;
   playing: boolean;
-  looping: boolean;
   readOnly: boolean;
   ready: boolean;
   warningCount: number;
@@ -120,7 +110,6 @@ export default function TimelineToolbar({
   playhead,
   total,
   playing,
-  looping,
   readOnly,
   ready,
   warningCount,
@@ -245,13 +234,6 @@ export default function TimelineToolbar({
           {playhead.toFixed(2)} / {total.toFixed(2)} s
         </span>
         <span className="text-[10px] text-[var(--text-muted)]">{frames.length} kf</span>
-        <TinyButton
-          onClick={() => store.getState().setLooping(!looping)}
-          active={looping}
-          title="Loop playback"
-        >
-          <LoopIcon />
-        </TinyButton>
         <TinyButton
           onClick={() => store.getState().togglePlay()}
           disabled={total <= 0}
