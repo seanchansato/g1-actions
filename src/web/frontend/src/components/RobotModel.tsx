@@ -87,6 +87,9 @@ function BodyNode({
         {body.geoms.map((g, i) => {
           const geometry = geometries[g.file];
           if (!geometry) return null;
+          // STLLoader flags binary STLs that embed per-face colors; those
+          // override the MJCF rgba (which would tint them).
+          const hasColors = (geometry as THREE.BufferGeometry & { hasColors?: boolean }).hasColors === true;
           return (
             <mesh
               key={`${g.mesh}-${i}`}
@@ -105,7 +108,8 @@ function BodyNode({
               }}
             >
               <meshStandardMaterial
-                color={new THREE.Color(g.rgba[0], g.rgba[1], g.rgba[2])}
+                color={hasColors ? "#ffffff" : new THREE.Color(g.rgba[0], g.rgba[1], g.rgba[2])}
+                vertexColors={hasColors}
                 transparent={g.rgba[3] < 1}
                 opacity={g.rgba[3]}
                 metalness={0.28}
