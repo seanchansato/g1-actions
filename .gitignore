@@ -2,7 +2,7 @@ venv/
 __pycache__/
 *.pyc
 
-# G1 Action Studio frontend
+# OpenMind Actions frontend
 src/web/frontend/node_modules/
 src/web/frontend/dist/
 src/web/frontend/public/meshes/

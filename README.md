@@ -36,7 +36,7 @@ The viewer closes automatically when the action finishes.  Scripted actions (`Po
 
 ## Recording a new action
 
-For new work, prefer **G1 Action Studio** (below) — it supersedes the keyboard recorder.  The recorder is still supported and its keyframe files remain fully compatible.
+For new work, prefer **OpenMind Actions** (below) — it supersedes the keyboard recorder.  The recorder is still supported and its keyframe files remain fully compatible.
 
 Launch the recorder:
 
@@ -65,9 +65,9 @@ Keyframes are saved to `keyframes/<name>.json`.
 
 The recorder reads `keyframes/home.json` on startup.  If that file exists, the right arm is initialized from the stored home position rather than `poses.HOME`, so the recorder always starts from the robot's actual resting pose.
 
-## G1 Action Studio
+## OpenMind Actions
 
-G1 Action Studio is a local web app for authoring arm actions without the MuJoCo viewer or the keyboard recorder.  It serves a 3D forward-kinematics view of the G1 next to a joint panel and a timeline, so a whole action — poses, ordering and per-transition timing — can be built and previewed in the browser, then written straight into `keyframes/` or baked into `recordings/`.  The backend is a small Flask app bound to `127.0.0.1`; joint names, ranges and axes are read from `models/g1_29dof.xml` through MuJoCo, so the model stays the single source of truth.
+OpenMind Actions is a local web app for authoring arm actions without the MuJoCo viewer or the keyboard recorder.  It serves a 3D forward-kinematics view of the G1 next to a joint panel and a timeline, so a whole action — poses, ordering and per-transition timing — can be built and previewed in the browser, then written straight into `keyframes/` or baked into `recordings/`.  The backend is a small Flask app bound to `127.0.0.1`; joint names, ranges and axes are read from `models/g1_29dof.xml` through MuJoCo, so the model stays the single source of truth.
 
 ### Setup and launch
 
@@ -218,7 +218,7 @@ g1-actions/
 │   ├── home.json           # Saved home / resting position for the recorder
 │   ├── Salute.json         # Salute recorded as keyframes
 │   └── studio_demo.json    # Worked example of the v2 keyframe format
-├── requirements-web.txt    # Extra dependencies for G1 Action Studio
+├── requirements-web.txt    # Extra dependencies for OpenMind Actions
 └── src/
     ├── main.py             # Entry point — lists all available actions
     ├── record.py           # Interactive keyframe recorder (keyboard-driven)
@@ -232,7 +232,7 @@ g1-actions/
     │   ├── wave.py
     │   ├── hands_up.py
     │   └── wave_recorded.py
-    └── web/                # G1 Action Studio
+    └── web/                # OpenMind Actions
         ├── server.py       # Flask API + serves the built frontend
         ├── tools/          # One-off helpers (mesh conversion, joint dump)
         └── frontend/       # Vite + React + TypeScript source

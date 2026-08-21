@@ -32,11 +32,12 @@ export default function Header() {
 
   return (
     <header className="flex h-11 shrink-0 items-center gap-3 border-b border-[#262b34] bg-[#101318] px-3">
-      <div className="flex items-baseline gap-2">
+      <div className="flex items-center gap-2">
+        <img src="/openmind-mark.png" alt="OpenMind" className="h-6 w-6" draggable={false} />
         <span className="text-[13px] font-semibold tracking-tight text-zinc-100">
-          G1 Action Studio
+          OpenMind Actions
         </span>
-        <span className="text-[10px] tracking-wider text-zinc-600 uppercase">29-DOF poser</span>
+        <span className="text-[10px] tracking-wider text-zinc-600 uppercase">G1 · 29-DOF poser</span>
       </div>
 
       <div className="mx-1 h-5 w-px bg-[#262b34]" />

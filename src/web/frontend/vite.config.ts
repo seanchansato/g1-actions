@@ -2,7 +2,7 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 
-// Frontend for G1 Action Studio.
+// Frontend for OpenMind Actions.
 // The Flask backend runs at 127.0.0.1:8410; /api is proxied there in dev.
 export default defineConfig({
   plugins: [react(), tailwindcss()],

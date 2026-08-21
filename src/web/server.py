@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Backend for G1 Action Studio.
+Backend for OpenMind Actions.
 
   python src/web/server.py [--port 8410]
 
@@ -448,7 +448,7 @@ def create_app():
         if os.path.isdir(FRONTEND_DIR):
             return send_from_directory(FRONTEND_DIR, "index.html")
         return Response(
-            "G1 Action Studio API is live.\n"
+            "OpenMind Actions API is live.\n"
             "The frontend has not been built yet "
             "(src/web/frontend/dist is missing).\n"
             "Try /api/joints, /api/poses, /api/keyframes, /api/recordings.\n",
@@ -469,12 +469,12 @@ def create_app():
 
 
 def main():
-    parser = argparse.ArgumentParser(description="G1 Action Studio backend")
+    parser = argparse.ArgumentParser(description="OpenMind Actions backend")
     parser.add_argument("--port", type=int, default=8410)
     args = parser.parse_args()
 
     app = create_app()
-    print(f"G1 Action Studio API on http://127.0.0.1:{args.port}")
+    print(f"OpenMind Actions API on http://127.0.0.1:{args.port}")
     if not os.path.isdir(FRONTEND_DIR):
         print("(frontend/dist not found — serving API only)")
     app.run(host="127.0.0.1", port=args.port, debug=False)
