@@ -242,13 +242,6 @@ export default function ActionPanel() {
         </TinyButton>
       </div>
 
-      <div className="text-[10px] leading-snug text-[var(--text-muted)]">
-        Downloads to your computer — nothing is written into the project
-        folders. The recording samples the timeline at {BAKE_RATE_HZ} Hz and
-        keeps the 14 arm joints only (waist and legs are dropped). Locked
-        groups export as the standing pose.
-      </div>
-
       {feedback}
     </div>
   );
