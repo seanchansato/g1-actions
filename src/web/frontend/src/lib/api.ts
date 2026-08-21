@@ -71,22 +71,7 @@ export function fetchKeyframeDoc(name: string): Promise<KeyframeDoc> {
   return getJson<KeyframeDoc>(`/api/keyframes/${encodeURIComponent(name)}`);
 }
 
-export interface PutKeyframesResult {
-  name: string;
-  num_frames: number;
-  overwritten: boolean;
-}
-
-export function putKeyframes(
-  name: string,
-  doc: KeyframeDoc,
-  overwrite = false,
-): Promise<PutKeyframesResult> {
-  const url = `/api/keyframes/${encodeURIComponent(name)}${overwrite ? "?overwrite=true" : ""}`;
-  return sendJson<PutKeyframesResult>(url, "PUT", doc);
-}
-
-// ── Recordings / bake ──────────────────────────────────────────────────────
+// ── Recordings ─────────────────────────────────────────────────────────────
 export function fetchRecordingList(): Promise<RecordingListEntry[]> {
   return getJson<RecordingListEntry[]>("/api/recordings");
 }
@@ -107,17 +92,21 @@ export interface BakeResult {
 
 export const BAKE_RATE_HZ = 20.0;
 
-export function postBake(
+/**
+ * Sample the keyframe doc into a 20 Hz robot recording WITHOUT writing
+ * anything into the repo ("write": false) — the caller downloads the
+ * returned recording client-side instead.
+ */
+export function sampleRecording(
   name: string,
   doc: KeyframeDoc,
-  overwrite = false,
   rateHz = BAKE_RATE_HZ,
 ): Promise<BakeResult> {
   return sendJson<BakeResult>("/api/bake", "POST", {
     name,
     keyframes: doc,
     rate_hz: rateHz,
-    overwrite,
+    write: false,
   });
 }
 

@@ -346,11 +346,16 @@ def create_app():
     def api_bake():
         """Sample a keyframe document into recordings/<name>.json.
 
-        Body: {"name", "keyframes": <v1/v2 doc>, "rate_hz"?, "overwrite"?}.
-        The timeline starts from the playback home pose at t = 0 and each
-        frame is reached after its duration_s (2.0 s when absent), eased
-        by its "easing" (smoothstep when absent).  Only the 14 arm joints
-        end up in the recording — waist and leg channels are dropped.
+        Body: {"name", "keyframes": <v1/v2 doc>, "rate_hz"?, "overwrite"?,
+        "write"?}.  The timeline starts from the playback home pose at
+        t = 0 and each frame is reached after its duration_s (2.0 s when
+        absent), eased by its "easing" (smoothstep when absent).  Only
+        the 14 arm joints end up in the recording — waist and leg
+        channels are dropped.
+
+        "write": false skips the recordings/<name>.json write entirely
+        and just returns the sampled recording (used by the studio's
+        download button, which saves the file client-side instead).
         """
         body = request.get_json(silent=True)
         if not isinstance(body, dict):
@@ -386,20 +391,24 @@ def create_app():
                          f"exceeds the {MAX_BAKE_FRAMES} frame limit",
             }), 400
 
-        overwrite = (_truthy(body.get("overwrite"))
-                     or _truthy(request.args.get("overwrite", "")))
+        write = _truthy(body.get("write", True))
         existed = os.path.exists(path)
-        if existed and not overwrite:
-            return _exists_error(name, "pass overwrite (or ?overwrite=true)")
+
+        if write:
+            overwrite = (_truthy(body.get("overwrite"))
+                         or _truthy(request.args.get("overwrite", "")))
+            if existed and not overwrite:
+                return _exists_error(name, "pass overwrite (or ?overwrite=true)")
 
         recording = bake.bake_keyframes(doc, rate_hz=rate_hz)
 
-        try:
-            _write_json(path, recording, overwrite)
-        except FileExistsError:
-            return _exists_error(name, "pass overwrite (or ?overwrite=true)")
-        except OSError as exc:
-            return _write_error(name, exc)
+        if write:
+            try:
+                _write_json(path, recording, overwrite)
+            except FileExistsError:
+                return _exists_error(name, "pass overwrite (or ?overwrite=true)")
+            except OSError as exc:
+                return _write_error(name, exc)
 
         return jsonify({
             "name": name,
@@ -407,9 +416,10 @@ def create_app():
             "duration_s": recording["duration_s"],
             "record_rate_hz": recording["record_rate_hz"],
             "num_keyframes": len(doc["frames"]),
-            "overwritten": existed,
+            "written": write,
+            "overwritten": write and existed,
             "recording": recording,
-        }), (200 if existed else 201)
+        }), (200 if (existed and write) else 201 if write else 200)
 
     @app.get("/api/recordings")
     def api_recordings():

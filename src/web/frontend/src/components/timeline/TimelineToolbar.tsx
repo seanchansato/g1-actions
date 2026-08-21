@@ -72,6 +72,25 @@ function PlayIcon({ playing }: { playing: boolean }) {
   );
 }
 
+/** ↶ / ↷ — a curved arrow, mirrored for redo. */
+function UndoIcon({ redo = false }: { redo?: boolean }) {
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      className="h-3.5 w-3.5"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.5}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      style={redo ? { transform: "scaleX(-1)" } : undefined}
+    >
+      <path d="M3 7.5h6.5a3.5 3.5 0 0 1 0 7H6" />
+      <path d="M5.5 4 2.5 7.5l3 3.5" />
+    </svg>
+  );
+}
+
 function LoopIcon() {
   return (
     <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth={1.5}>
@@ -109,9 +128,29 @@ export default function TimelineToolbar({
   onToggleWarnings,
 }: Props) {
   const store = useTimelineStore;
+  const canUndo = useTimelineStore((s) => s.canUndo);
+  const canRedo = useTimelineStore((s) => s.canRedo);
+  const canPaste = useTimelineStore((s) => s.canPaste);
 
   return (
     <div className="flex h-9 shrink-0 items-center gap-1.5 border-b border-[var(--border)] px-2">
+      <TinyButton
+        onClick={() => store.getState().undo()}
+        disabled={!canUndo || readOnly}
+        title="Undo (Ctrl+Z)"
+      >
+        <UndoIcon />
+      </TinyButton>
+      <TinyButton
+        onClick={() => store.getState().redo()}
+        disabled={!canRedo || readOnly}
+        title="Redo (Ctrl+Y)"
+      >
+        <UndoIcon redo />
+      </TinyButton>
+
+      <div className="mx-0.5 h-5 w-px bg-[var(--border)]" />
+
       <TinyButton
         onClick={() => store.getState().addFrameFromPose()}
         disabled={!ready || readOnly}
@@ -126,6 +165,20 @@ export default function TimelineToolbar({
         title="Duplicate the selected keyframe"
       >
         Duplicate
+      </TinyButton>
+      <TinyButton
+        onClick={() => store.getState().copySelected()}
+        disabled={!selected || readOnly}
+        title="Copy keyframe (Ctrl+C)"
+      >
+        Copy
+      </TinyButton>
+      <TinyButton
+        onClick={() => store.getState().pasteFrame()}
+        disabled={!canPaste || readOnly}
+        title="Paste keyframe (Ctrl+V)"
+      >
+        Paste
       </TinyButton>
       <TinyButton
         onClick={() => store.getState().deleteSelected()}

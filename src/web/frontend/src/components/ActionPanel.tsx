@@ -1,10 +1,11 @@
 /**
  * Export / import launcher at the bottom of the right sidebar.
  *
- * Export writes the v2 keyframe document (locked groups pinned to
- * STANDING_BASE) and can bake it into a 20 Hz recording server-side.
- * Import replaces the timeline from keyframes/ or drops the studio into
- * read-only preview of a recording.
+ * Export is download-only: the v2 keyframe document (locked groups pinned
+ * to STANDING_BASE) and the sampled 20 Hz robot recording both go to the
+ * browser's Downloads — nothing is written into the repo.  Import replaces
+ * the timeline from keyframes/ or drops the studio into read-only preview
+ * of a recording.
  *
  * Both sections used to sit permanently in the sidebar flow; they now open as
  * floating popovers from a slim button bar so the joint list gets the height.
@@ -17,15 +18,13 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  ApiError,
   BAKE_RATE_HZ,
   downloadJson,
   fetchKeyframeDoc,
   fetchKeyframeList,
   fetchRecording,
   fetchRecordingList,
-  postBake,
-  putKeyframes,
+  sampleRecording,
 } from "../lib/api";
 import {
   docToFrames,
@@ -39,7 +38,6 @@ import { useTimelineStore } from "../store/timelineStore";
 import { usePoseContext } from "../store/usePoseContext";
 import { PanelLabel, TinyButton, inputClass } from "./ui";
 
-type Pending = "save" | "bake" | "download-bake";
 type Status = { tone: "ok" | "err" | "info"; text: string } | null;
 /** Which popover is open, if any. */
 type Section = "action" | "load";
@@ -56,7 +54,6 @@ export default function ActionPanel() {
 
   const [name, setName] = useState("my_action");
   const [status, setStatus] = useState<Status>(null);
-  const [pending, setPending] = useState<Pending | null>(null);
   const [busy, setBusy] = useState(false);
 
   const [keyframeList, setKeyframeList] = useState<KeyframeListEntry[]>([]);
@@ -113,39 +110,28 @@ export default function ActionPanel() {
   const fail = (e: unknown) =>
     setStatus({ tone: "err", text: e instanceof Error ? e.message : String(e) });
 
-  const run = async (action: Pending, overwrite: boolean) => {
+  const downloadKeyframeFile = () => {
+    const clean = name.trim();
+    downloadJson(`${clean}.json`, buildDoc());
+    setStatus({ tone: "ok", text: `Downloaded ${clean}.json (${frames.length} keyframes)` });
+  };
+
+  /** Sample the timeline server-side (no repo write) and download the result. */
+  const downloadRecordingFile = async () => {
     setBusy(true);
-    setPending(null);
     setStatus({ tone: "info", text: "working…" });
-    const doc = buildDoc();
     const clean = name.trim();
     try {
-      if (action === "save") {
-        const res = await putKeyframes(clean, doc, overwrite);
-        setStatus({
-          tone: "ok",
-          text: `${res.overwritten ? "Overwrote" : "Wrote"} keyframes/${clean}.json (${res.num_frames} frames)`,
-        });
-        void refreshLists();
-      } else {
-        const res = await postBake(clean, doc, overwrite, BAKE_RATE_HZ);
-        if (action === "download-bake") downloadJson(`${clean}.json`, res.recording);
-        setStatus({
-          tone: "ok",
-          text:
-            `Baked recordings/${clean}.json — ${res.num_frames} frames, ` +
-            `${res.duration_s}s @ ${res.record_rate_hz} Hz` +
-            (action === "download-bake" ? " (downloaded)" : ""),
-        });
-        void refreshLists();
-      }
+      const res = await sampleRecording(clean, buildDoc(), BAKE_RATE_HZ);
+      downloadJson(`${clean}.json`, res.recording);
+      setStatus({
+        tone: "ok",
+        text:
+          `Downloaded ${clean}.json — ${res.num_frames} frames, ` +
+          `${res.duration_s}s @ ${res.record_rate_hz} Hz`,
+      });
     } catch (e) {
-      if (e instanceof ApiError && e.status === 409) {
-        setPending(action);
-        setStatus({ tone: "err", text: `"${clean}" already exists — overwrite?` });
-      } else {
-        fail(e);
-      }
+      fail(e);
     } finally {
       setBusy(false);
     }
@@ -263,12 +249,9 @@ export default function ActionPanel() {
         <input
           type="text"
           value={name}
-          onChange={(e) => {
-            setName(e.target.value);
-            setPending(null);
-          }}
+          onChange={(e) => setName(e.target.value)}
           placeholder="action name"
-          title="File name written to keyframes/<name>.json and recordings/<name>.json"
+          title="File name for the downloaded .json"
           className={inputClass + " min-w-0 flex-1 font-mono"}
         />
       </div>
@@ -281,61 +264,28 @@ export default function ActionPanel() {
       <div className="flex flex-wrap gap-1.5">
         <TinyButton
           tone="primary"
-          disabled={!canExport || busy}
-          onClick={() => void run("save", false)}
-          title="PUT /api/keyframes/<name> — writes the v2 document into keyframes/"
-        >
-          Save keyframes
-        </TinyButton>
-        <TinyButton
-          disabled={!canExport || busy}
-          onClick={() => void run("bake", false)}
-          title={`POST /api/bake at ${BAKE_RATE_HZ} Hz — writes recordings/<name>.json. Only the 14 arm joints are baked; waist and leg channels are dropped.`}
-        >
-          Bake to robot
-        </TinyButton>
-      </div>
-
-      <div className="flex flex-wrap gap-1.5">
-        <TinyButton
           disabled={!canExport}
-          onClick={() => downloadJson(`${name.trim()}.json`, buildDoc())}
-          title="Download the v2 keyframe document without touching the repo"
+          onClick={downloadKeyframeFile}
+          title="Download the editable keyframe file — load it back into the studio later, or play it in sim with playback.py"
         >
-          ↓ keyframes .json
+          ↓ Keyframes .json
         </TinyButton>
         <TinyButton
+          tone="primary"
           disabled={!canExport || busy}
-          onClick={() => void run("download-bake", false)}
-          title={`Bakes server-side first (POST /api/bake), then downloads the returned recording. This also writes recordings/<name>.json — if the name exists you'll be asked to overwrite or can rename above.`}
+          onClick={() => void downloadRecordingFile()}
+          title={`Download the ${BAKE_RATE_HZ} Hz trajectory file that runs on the real robot (arm joints only)`}
         >
-          ↓ baked .json
+          ↓ Robot recording .json
         </TinyButton>
       </div>
 
       <div className="text-[10px] leading-snug text-[var(--text-muted)]">
-        Bake samples at {BAKE_RATE_HZ} Hz and keeps the 14 arm joints only — waist and
-        legs are dropped. Locked groups export as STANDING_BASE.
+        Both files download to your computer — nothing is written into the
+        project folders. The robot recording samples the timeline at{" "}
+        {BAKE_RATE_HZ} Hz and keeps the 14 arm joints only (waist and legs are
+        dropped). Locked groups export as STANDING_BASE.
       </div>
-
-      {pending && (
-        <div className="flex items-center gap-1.5 rounded border border-[var(--warn-edge)] bg-[var(--warn-fill-soft)] px-1.5 py-1">
-          <span className="min-w-0 flex-1 text-[10px] text-[var(--warn-fg)]">
-            File exists — overwrite?
-          </span>
-          <TinyButton onClick={() => void run(pending, true)} disabled={busy}>
-            Overwrite
-          </TinyButton>
-          <TinyButton
-            onClick={() => {
-              setPending(null);
-              setStatus(null);
-            }}
-          >
-            Cancel
-          </TinyButton>
-        </div>
-      )}
 
       {feedback}
     </div>
@@ -371,7 +321,7 @@ export default function ActionPanel() {
           value={pickRecording}
           onChange={(e) => setPickRecording(e.target.value)}
           className={inputClass + " min-w-0 flex-1"}
-          title="Baked recordings in recordings/"
+          title="Robot recordings in recordings/"
         >
           {recordingList.length === 0 && <option value="">(none)</option>}
           {recordingList.map((r) => (
@@ -403,14 +353,14 @@ export default function ActionPanel() {
         <TinyButton
           active={open === "action"}
           onClick={() => setOpen((v) => (v === "action" ? null : "action"))}
-          title="Save, bake and download this action"
+          title="Download this action as .json files"
         >
           Action
         </TinyButton>
         <TinyButton
           active={open === "load"}
           onClick={() => setOpen((v) => (v === "load" ? null : "load"))}
-          title="Load keyframes, or preview a baked recording"
+          title="Load keyframes, or preview a robot recording"
         >
           Load
         </TinyButton>

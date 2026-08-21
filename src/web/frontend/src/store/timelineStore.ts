@@ -10,7 +10,6 @@ import {
   ctrlAt,
   ctrlToValues,
   extractKeyframes,
-  frameTimes,
   loadRecording,
   newFrameId,
   recordingCtrlAt,
@@ -24,6 +23,7 @@ import { clamp } from "../lib/math";
 import { BASE_POSE, homePoseName, resolvePose } from "../lib/poses";
 import { DEFAULT_VELOCITY_THRESHOLD } from "../lib/validate";
 import { withApplyingPose } from "./applyingPose";
+import { timelineHistory } from "./history";
 import { useRobotStore } from "./robotStore";
 
 export { isApplyingPose } from "./applyingPose";
@@ -56,21 +56,128 @@ function applyCtrl(ctrl: number[]): void {
 }
 
 /**
- * Park the playhead on the selected frame and put its pose on the robot.
+ * Put the selected frame's pose back on the robot — without touching the
+ * playhead.
  *
- * Called when playback stops and when a scrub ends: otherwise the robot is left
- * showing the playhead pose while the *selected* frame is what the joint
- * sliders edit, so the next tweak looks like it lands on the wrong pose.
- * Snapping back makes "what you see" and "what you are editing" the same frame,
- * which is also the base the delta capture patches into.
+ * The playhead is purely a scrub/playback cursor: nothing about *selection*
+ * ever moves it. The robot, though, has to go back to showing the selected
+ * frame after playback or a scrub, because the joint sliders edit that frame
+ * and the delta capture patches into the pose currently on screen. Leaving a
+ * playhead pose there makes the next tweak look like it landed on the wrong
+ * frame.
+ *
+ * Called when playback stops, when a scrub ends and after structural edits.
  */
-function snapToSelectedFrame(): void {
+function showSelectedFrame(): void {
   const s = useTimelineStore.getState();
   if (s.readOnlyRecording || !s.selectedFrame) return;
   const idx = s.frames.findIndex((f) => f.id === s.selectedFrame);
   if (idx < 0) return;
-  useTimelineStore.setState({ playhead: frameTimes(s.frames)[idx] ?? 0 });
   applyCtrl(s.frames[idx].ctrl);
+}
+
+/**
+ * Re-sync the robot after an edit that changed the frame list or its timing.
+ *
+ * The playhead only ever gets *clamped* here: shortening the timeline can
+ * strand it past the end, which is the sole reason an edit is allowed to move
+ * it at all. With a frame selected the robot goes back to that frame; with no
+ * selection there is nothing to protect, so the pose at the playhead is
+ * recomputed (reordering and retiming change what that time means).
+ */
+function resyncAfterEdit(nextFrames: TimelineFrame[]): void {
+  const s = useTimelineStore.getState();
+  const total = totalDuration(nextFrames);
+  if (s.playhead > total) useTimelineStore.setState({ playhead: total });
+  const selected =
+    s.selectedFrame !== null && nextFrames.some((f) => f.id === s.selectedFrame);
+  if (selected) showSelectedFrame();
+  else useTimelineStore.getState().applyPoseAt(useTimelineStore.getState().playhead);
+}
+
+// ── Undo / redo plumbing ───────────────────────────────────────────────────
+//
+// Every mutating action calls pushHistory() *after* its early-out guards and
+// *before* its set(), so the stack only ever holds states that really existed.
+// Restores go through restoreSnapshot(), which writes with a raw set() and so
+// can't record itself.
+//
+// Read-only recording preview is a history boundary. While readOnlyRecording is
+// set, undo/redo are disabled outright (buttons and shortcuts): preview doesn't
+// touch `frames`, so there is nothing sensible for an undo to mean there, and
+// letting one fire would silently rewrite the timeline hidden behind the
+// preview. The stack itself is *not* cleared on enter/exit — every snapshot in
+// it is an editable-mode state and stays valid — so leaving preview restores
+// working undo. extractFromRecording is the one preview action that does mutate
+// the timeline: it pushes the pre-extraction frames, so a single undo after an
+// extraction gives the previous editable timeline back (and, since undo never
+// restores readOnlyRecording, stays out of preview mode).
+
+/** Snapshot the undoable slice of state under `key`'s coalescing rules. */
+function pushHistory(key: string | null = null): void {
+  const { frames, selectedFrame } = useTimelineStore.getState();
+  timelineHistory.push({ frames, selectedFrame }, key);
+  syncHistoryFlags();
+}
+
+function syncHistoryFlags(): void {
+  useTimelineStore.setState({
+    canUndo: timelineHistory.canUndo,
+    canRedo: timelineHistory.canRedo,
+  });
+}
+
+/** Drop all undo/redo state (new document / tests). */
+export function clearTimelineHistory(): void {
+  timelineHistory.clear();
+  syncHistoryFlags();
+}
+
+// ── Keyframe clipboard ─────────────────────────────────────────────────────
+//
+// Deliberately *not* the system clipboard: navigator.clipboard is async,
+// permission-gated and text-only, and a keyframe is 29 floats plus timing that
+// no other app can use. This is an in-page buffer, so Ctrl+C in the studio
+// never fights the browser's own copy of selected page text (the shortcut
+// stands down when there is a text selection — see TimelineDock).
+//
+// The buffer holds everything but the id: identity is per-frame, so every
+// paste mints a fresh one. `ctrl` is copied on the way in *and* on the way out,
+// which is what keeps repeated pastes independent of each other and of the
+// frame that was copied.
+
+/** A copied keyframe: a frame minus its identity. */
+type ClipboardFrame = Omit<TimelineFrame, "id">;
+
+let clipboard: ClipboardFrame | null = null;
+
+/** Empty the keyframe clipboard (new document / tests). */
+export function clearTimelineClipboard(): void {
+  clipboard = null;
+  useTimelineStore.setState({ canPaste: false });
+}
+
+/**
+ * Put a snapshot back on the store. The playhead is only clamped to the new
+ * total — an undo is not a scrub, so it must not otherwise move. The restored
+ * selection's pose goes to the robot through applyCtrl (which raises the
+ * applyingPose flag), or the capture subscription would echo the restore
+ * straight back into the frame it just rewound.
+ */
+function restoreSnapshot(snap: { frames: TimelineFrame[]; selectedFrame: string | null }): void {
+  const total = totalDuration(snap.frames);
+  const playhead = Math.max(0, Math.min(useTimelineStore.getState().playhead, total));
+  useTimelineStore.setState({
+    frames: snap.frames,
+    selectedFrame: snap.selectedFrame,
+    playhead,
+    canUndo: timelineHistory.canUndo,
+    canRedo: timelineHistory.canRedo,
+  });
+  const frame = snap.selectedFrame
+    ? (snap.frames.find((f) => f.id === snap.selectedFrame) ?? null)
+    : null;
+  if (frame) applyCtrl(frame.ctrl);
 }
 
 export interface TimelineState {
@@ -92,12 +199,24 @@ export interface TimelineState {
    * mostly). Surfaced by ActionPanel; cleared whenever the timeline is replaced.
    */
   notice: string | null;
+  /** True when there is something to undo (and the studio is editable). */
+  canUndo: boolean;
+  canRedo: boolean;
+  /**
+   * True once a keyframe has been copied. Mirrors the module-level clipboard
+   * as store state purely so the Paste button re-renders when it fills.
+   */
+  canPaste: boolean;
 
   // Frame editing
   setFrames: (frames: TimelineFrame[]) => void;
   addFrameFromPose: () => void;
   duplicateSelected: () => void;
   deleteSelected: () => void;
+  /** Put the selected keyframe on the in-page clipboard (not undoable). */
+  copySelected: () => void;
+  /** Insert a copy of the clipboard keyframe after the selection. */
+  pasteFrame: () => void;
   selectFrame: (id: string | null) => void;
   updateFrame: (id: string, patch: Partial<Omit<TimelineFrame, "id">>) => void;
   reorderFrame: (from: number, to: number) => void;
@@ -107,6 +226,10 @@ export interface TimelineState {
    */
   captureIntoSelected: (changedJointNames: string[]) => void;
   clearTimeline: () => void;
+
+  // Undo / redo (no-ops while a recording preview is open)
+  undo: () => void;
+  redo: () => void;
 
   // Playback
   setPlayhead: (t: number, applyToRobot?: boolean) => void;
@@ -141,8 +264,12 @@ export const useTimelineStore = create<TimelineState>((set, get) => ({
   readOnlyRecording: null,
   velocityThreshold: DEFAULT_VELOCITY_THRESHOLD,
   notice: null,
+  canUndo: false,
+  canRedo: false,
+  canPaste: false,
 
-  setFrames: (frames) =>
+  setFrames: (frames) => {
+    pushHistory();
     set({
       frames,
       selectedFrame: frames.length ? frames[0].id : null,
@@ -152,11 +279,13 @@ export const useTimelineStore = create<TimelineState>((set, get) => ({
       // on every timeline swap so capture can't stay wedged off.
       scrubbing: false,
       notice: null,
-    }),
+    });
+  },
 
   addFrameFromPose: () => {
     const { joints, values } = useRobotStore.getState();
     if (!joints.length) return;
+    pushHistory();
     const { frames, selectedFrame } = get();
     const at = frames.findIndex((f) => f.id === selectedFrame);
     // Insert after the selection so building an action stays linear.
@@ -170,14 +299,16 @@ export const useTimelineStore = create<TimelineState>((set, get) => ({
     };
     const next = [...frames];
     next.splice(insertAt, 0, frame);
+    // Selection moves to the new frame; the playhead stays where the user left
+    // it. The robot already shows this pose — it was just captured from it.
     set({ frames: next, selectedFrame: frame.id });
-    get().setPlayhead(frameTimes(next)[insertAt] ?? 0, false);
   },
 
   duplicateSelected: () => {
     const { frames, selectedFrame } = get();
     const at = frames.findIndex((f) => f.id === selectedFrame);
     if (at < 0) return;
+    pushHistory();
     const src = frames[at];
     const copy: TimelineFrame = {
       ...src,
@@ -187,20 +318,62 @@ export const useTimelineStore = create<TimelineState>((set, get) => ({
     };
     const next = [...frames];
     next.splice(at + 1, 0, copy);
+    // The copy has the source's pose, which the robot is already showing.
     set({ frames: next, selectedFrame: copy.id });
-    get().setPlayhead(frameTimes(next)[at + 1] ?? 0, false);
   },
 
   deleteSelected: () => {
     const { frames, selectedFrame } = get();
     const at = frames.findIndex((f) => f.id === selectedFrame);
     if (at < 0) return;
+    pushHistory();
     const next = frames.filter((f) => f.id !== selectedFrame);
     const nextSelected = next.length ? next[Math.min(at, next.length - 1)].id : null;
     set({ frames: next, selectedFrame: nextSelected });
-    const times = frameTimes(next);
-    const idx = next.findIndex((f) => f.id === nextSelected);
-    get().setPlayhead(idx >= 0 ? (times[idx] ?? 0) : 0, true);
+    resyncAfterEdit(next);
+  },
+
+  copySelected: () => {
+    const { frames, selectedFrame, readOnlyRecording } = get();
+    if (readOnlyRecording) return;
+    const src = frames.find((f) => f.id === selectedFrame);
+    if (!src) return;
+    // No pushHistory: copying changes nothing about the document, so it must
+    // not land on the undo stack (Ctrl+C then Ctrl+Z has to undo whatever the
+    // user did *before* the copy).
+    clipboard = {
+      label: src.label,
+      ctrl: src.ctrl.slice(),
+      duration_s: src.duration_s,
+      easing: src.easing,
+    };
+    set({ canPaste: true });
+  },
+
+  pasteFrame: () => {
+    const { frames, selectedFrame, readOnlyRecording } = get();
+    if (readOnlyRecording || !clipboard) return;
+    pushHistory();
+    const at = frames.findIndex((f) => f.id === selectedFrame);
+    // Same rule as + Keyframe and Duplicate: land after the selection so
+    // building an action stays linear; append when nothing is selected.
+    const insertAt = at >= 0 ? at + 1 : frames.length;
+    const frame: TimelineFrame = {
+      ...clipboard,
+      id: newFrameId(),
+      // A second slice(): the buffer keeps its own array, so pasting twice
+      // gives two frames that share nothing with each other or with the
+      // clipboard. Editing one later must not smear across the rest.
+      ctrl: clipboard.ctrl.slice(),
+    };
+    const next = [...frames];
+    next.splice(insertAt, 0, frame);
+    set({ frames: next, selectedFrame: frame.id });
+    // Unlike Duplicate — whose copy has the pose already on the robot — a paste
+    // can bring in a pose from anywhere in the timeline, so the robot has to be
+    // moved onto it. resyncAfterEdit does exactly that and, since pasting only
+    // ever makes the timeline longer, leaves the playhead alone.
+    resyncAfterEdit(next);
   },
 
   selectFrame: (id) => {
@@ -209,11 +382,25 @@ export const useTimelineStore = create<TimelineState>((set, get) => ({
     if (id === null) return;
     const idx = frames.findIndex((f) => f.id === id);
     if (idx < 0) return;
-    set({ playhead: frameTimes(frames)[idx] ?? 0 });
+    // Load the pose for editing but leave the playhead where it is — clicking
+    // a keyframe is selection, not a scrub (play still starts from the
+    // playhead, not from the clicked frame).
     applyCtrl(frames[idx].ctrl);
   },
 
   updateFrame: (id, patch) => {
+    const current = get().frames.find((f) => f.id === id);
+    if (!current) return;
+    // Edge-resizing a block streams one duration patch per pointer-move, so
+    // those coalesce per frame; label/easing edits are discrete. A patch that
+    // changes nothing (blur re-committing the same duration) records nothing.
+    const changed = (Object.keys(patch) as (keyof typeof patch)[]).some((k) =>
+      k === "duration_s"
+        ? clampDuration(patch.duration_s as number) !== current.duration_s
+        : patch[k] !== current[k],
+    );
+    if (changed) pushHistory(patch.duration_s !== undefined ? `duration:${id}` : null);
+
     const next = get().frames.map((f) => {
       if (f.id !== id) return f;
       const merged: TimelineFrame = { ...f, ...patch };
@@ -223,36 +410,33 @@ export const useTimelineStore = create<TimelineState>((set, get) => ({
     set({ frames: next });
     if (patch.duration_s === undefined) return;
 
-    // Retiming moves every frame after this one, so the playhead has to follow.
-    // Shrinking durations can otherwise strand it past the end of the timeline.
+    // Retiming moves every frame after this one, so shrinking a duration can
+    // strand the playhead past the end of the timeline. Clamping it back is the
+    // only playhead move a resize makes: dragging an edge must not yank the
+    // cursor onto the block being resized.
     const s = get();
     const total = totalDuration(next);
     if (s.playing || s.scrubbing) {
       if (s.playhead > total) set({ playhead: total });
       return;
     }
-    const selIdx = s.selectedFrame ? next.findIndex((f) => f.id === s.selectedFrame) : -1;
-    // Stay parked on the selected frame (its time just moved) rather than
-    // letting the robot drift mid-transition while a block is being resized.
-    const target =
-      selIdx >= 0 ? (frameTimes(next)[selIdx] ?? 0) : Math.min(s.playhead, total);
-    get().setPlayhead(target, true);
+    resyncAfterEdit(next);
   },
 
   reorderFrame: (from, to) => {
-    const { frames, selectedFrame } = get();
+    const { frames } = get();
     if (from === to || from < 0 || from >= frames.length) return;
     const clamped = Math.max(0, Math.min(frames.length - 1, to));
     if (clamped === from) return;
+    pushHistory();
     const next = [...frames];
     const [moved] = next.splice(from, 1);
     next.splice(clamped, 0, moved);
     set({ frames: next });
-    // Follow the *selected* frame — dragging a block around doesn't change
-    // which pose is being edited. With nothing selected the playhead stays put
-    // (the total is unchanged) but the pose there has to be recomputed.
-    const selIdx = selectedFrame ? next.findIndex((f) => f.id === selectedFrame) : -1;
-    get().setPlayhead(selIdx >= 0 ? (frameTimes(next)[selIdx] ?? 0) : get().playhead, true);
+    // Dragging a block around changes neither the total nor which pose is being
+    // edited, so the playhead does not move. With nothing selected the pose at
+    // the playhead still has to be recomputed — the order under it changed.
+    resyncAfterEdit(next);
   },
 
   captureIntoSelected: (changedJointNames) => {
@@ -281,6 +465,9 @@ export const useTimelineStore = create<TimelineState>((set, get) => ({
     }
     if (!patch.size) return;
 
+    // One history entry per drag: a slider or viewport joint drag lands here
+    // many times a second, and they all coalesce under the same "capture" key.
+    pushHistory("capture");
     set({
       frames: frames.map((f) => {
         if (f.id !== selectedFrame) return f;
@@ -293,7 +480,8 @@ export const useTimelineStore = create<TimelineState>((set, get) => ({
     });
   },
 
-  clearTimeline: () =>
+  clearTimeline: () => {
+    pushHistory();
     set({
       frames: [],
       selectedFrame: null,
@@ -301,7 +489,24 @@ export const useTimelineStore = create<TimelineState>((set, get) => ({
       playing: false,
       scrubbing: false,
       notice: null,
-    }),
+    });
+  },
+
+  undo: () => {
+    const s = get();
+    if (s.readOnlyRecording) return; // preview is a history boundary
+    const snap = timelineHistory.undo({ frames: s.frames, selectedFrame: s.selectedFrame });
+    if (!snap) return;
+    restoreSnapshot(snap);
+  },
+
+  redo: () => {
+    const s = get();
+    if (s.readOnlyRecording) return;
+    const snap = timelineHistory.redo({ frames: s.frames, selectedFrame: s.selectedFrame });
+    if (!snap) return;
+    restoreSnapshot(snap);
+  },
 
   setPlayhead: (t, applyToRobot = true) => {
     const s = get();
@@ -335,7 +540,8 @@ export const useTimelineStore = create<TimelineState>((set, get) => ({
     set({ playing: false });
     // Stopping leaves the robot on the last played pose; put the selected
     // frame back on it so edits are seen (and captured) against that frame.
-    if (s.playing) snapToSelectedFrame();
+    // The playhead stays where playback left it.
+    if (s.playing) showSelectedFrame();
   },
 
   togglePlay: () => get().setPlaying(!get().playing),
@@ -346,8 +552,9 @@ export const useTimelineStore = create<TimelineState>((set, get) => ({
     const was = get().scrubbing;
     set({ scrubbing });
     // Same story as pausing: a released scrub leaves a playhead pose on the
-    // robot that isn't the selected frame's.
-    if (was && !scrubbing) snapToSelectedFrame();
+    // robot that isn't the selected frame's. The playhead itself stays put —
+    // releasing a scrub is not a selection change.
+    if (was && !scrubbing) showSelectedFrame();
   },
 
   loadRecordingDoc: (name, doc) => {
@@ -387,6 +594,9 @@ export const useTimelineStore = create<TimelineState>((set, get) => ({
     const requested = Number.isFinite(n) ? Math.floor(n) : MIN_EXTRACT_FRAMES;
     const count = clamp(requested, MIN_EXTRACT_FRAMES, MAX_EXTRACT_FRAMES);
     const { frames, clampedCount } = extractKeyframes(rec, count, home);
+    // The one preview action that rewrites the timeline: record the frames it
+    // replaces so a single undo brings the previous editable timeline back.
+    pushHistory();
 
     const notes: string[] = [];
     if (count !== requested) {

@@ -104,10 +104,13 @@ export default function TimelineDock() {
     return () => cancelAnimationFrame(raf);
   }, [playing]);
 
-  // Spacebar toggles playback (unless a text field has focus).
+  // Spacebar toggles playback; Delete / Backspace remove the selected keyframe;
+  // Ctrl+Z / Ctrl+Y (or Ctrl+Shift+Z) undo/redo; Ctrl+C / Ctrl+X / Ctrl+V copy,
+  // cut and paste one keyframe. All of them stand down while a text field has
+  // focus, so the browser's own text editing, undo and clipboard keep working
+  // inside the label and duration inputs.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.code !== "Space" || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
       const el = e.target as HTMLElement | null;
       if (
         el &&
@@ -118,8 +121,64 @@ export default function TimelineDock() {
       ) {
         return;
       }
+
+      if (e.code === "Space") {
+        if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+        e.preventDefault();
+        useTimelineStore.getState().togglePlay();
+        return;
+      }
+
+      if (e.key === "Delete" || e.key === "Backspace") {
+        // Bare key only — Ctrl/Alt/Shift+Backspace are browser and OS combos.
+        if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+        const s = useTimelineStore.getState();
+        // Nothing to delete in recording preview, or with no selection.
+        if (s.readOnlyRecording || !s.selectedFrame) return;
+        e.preventDefault();
+        // No confirm: deleting is one Ctrl+Z away.
+        s.deleteSelected();
+        return;
+      }
+
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+      const key = e.key.toLowerCase();
+      const isUndo = key === "z" && !e.shiftKey;
+      const isRedo = key === "y" || (key === "z" && e.shiftKey);
+      // Shift+Ctrl+C/V/X are devtools and paste-as-plain-text combos.
+      const isCopy = key === "c" && !e.shiftKey;
+      const isCut = key === "x" && !e.shiftKey;
+      const isPaste = key === "v" && !e.shiftKey;
+      if (!isUndo && !isRedo && !isCopy && !isCut && !isPaste) return;
+      const s = useTimelineStore.getState();
+      // Inert in recording preview — see the history notes in timelineStore.
+      if (s.readOnlyRecording) return;
+
+      if (isCopy || isCut) {
+        // Selected page text wins. The typing guard above only covers focused
+        // fields; text can also be selected by dragging across labels and
+        // warnings, and swallowing Ctrl+C there would break copying it.
+        if (window.getSelection()?.toString()) return;
+        if (!s.selectedFrame) return;
+        e.preventDefault();
+        s.copySelected();
+        // Cut is copy-then-delete: the single history entry is the one
+        // deleteSelected pushes, and copying first means an interrupted cut
+        // still leaves the frame on the clipboard.
+        if (isCut) s.deleteSelected();
+        return;
+      }
+
+      if (isPaste) {
+        if (!s.canPaste) return;
+        e.preventDefault();
+        s.pasteFrame();
+        return;
+      }
+
       e.preventDefault();
-      useTimelineStore.getState().togglePlay();
+      if (isUndo) s.undo();
+      else s.redo();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
