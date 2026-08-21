@@ -18,6 +18,7 @@ from actions.speak import Speak
 from actions.wave import Wave
 from actions.hands_up import HandsUp
 from actions.high_five import HighFiveAction
+from actions.handshake import HandshakeAction, TrackedHandshakeAction
 from actions.wave_recorded import (
     WaveRecorded,
     HandsUpRecorded,
@@ -46,6 +47,8 @@ ACTIONS = {
     "wave":          Wave,
     "hands_up":      HandsUp,
     "high_five":     HighFiveAction,
+    # IK + depth camera
+    "handshake":     HandshakeAction,
     # Recorded (real robot)
     "face_wave":     WaveRecorded,
     "hands_up_rec":  HandsUpRecorded,
@@ -56,42 +59,85 @@ ACTIONS = {
 }
 
 
-def _build_high_five(argv):
-    """Parse high_five-specific CLI flags and construct the action.
+def _parse_ik_flags(argv):
+    """
+    Shared CLI flags for the IK-driven, camera-aware actions.
 
     Flags:
       --target X Y Z   explicit pelvis-frame target position (metres)
-      --camera         open the depth camera and scan for a raised hand
+      --camera         open the depth camera and scan for the gesture
+      --backend NAME   camera backend: auto | insta360 | realsense | webcam
+      --rtsp URL       Insta360 RTSP URL
       --left           force left arm
       --right          force right arm
+      --shakes N       number of handshake strokes (handshake only)
+      --track          follow the hand while reaching (handshake only)
     """
-    target_pos = None
-    camera     = None
-    side       = "auto"
+    opts = {"target_pos": None, "camera": None, "side": "auto", "shakes": 3,
+            "track": "--track" in argv}
 
     if "--target" in argv:
         i = argv.index("--target")
         try:
-            target_pos = [float(argv[i+1]), float(argv[i+2]), float(argv[i+3])]
+            opts["target_pos"] = [float(argv[i + 1]), float(argv[i + 2]),
+                                  float(argv[i + 3])]
         except (IndexError, ValueError):
             print("Usage: --target X Y Z  (three floats, pelvis-frame metres)")
             sys.exit(1)
 
+    if "--shakes" in argv:
+        i = argv.index("--shakes")
+        try:
+            opts["shakes"] = int(argv[i + 1])
+        except (IndexError, ValueError):
+            print("Usage: --shakes N")
+            sys.exit(1)
+
     if "--camera" in argv:
         from perception.camera import DepthCamera
-        camera = DepthCamera(show=True)
+        kwargs = {"show": True}
+        if "--backend" in argv:
+            kwargs["backend"] = argv[argv.index("--backend") + 1]
+        if "--rtsp" in argv:
+            kwargs["rtsp_url"] = argv[argv.index("--rtsp") + 1]
+        opts["camera"] = DepthCamera(**kwargs)
 
     if "--left" in argv:
-        side = "left"
+        opts["side"] = "left"
     elif "--right" in argv:
-        side = "right"
+        opts["side"] = "right"
 
-    action = HighFiveAction(target_pos=target_pos, camera=camera, side=side)
+    return opts
 
+
+def _build_high_five(argv):
+    opts = _parse_ik_flags(argv)
+    camera = opts["camera"]
+    action = HighFiveAction(target_pos=opts["target_pos"], camera=camera,
+                            side=opts["side"])
+    # The plan is fully solved by now, so the camera is no longer needed.
     if camera is not None:
         camera.stop()
-
     return action
+
+
+def _build_handshake(argv):
+    opts = _parse_ik_flags(argv)
+    camera = opts["camera"]
+
+    if opts["track"]:
+        # The tracked action keeps using the camera for its whole run, so it
+        # owns the handle and closes it in main().
+        return TrackedHandshakeAction(camera=camera,
+                                      target_pos=opts["target_pos"],
+                                      side=opts["side"],
+                                      shakes=opts["shakes"]), camera
+
+    action = HandshakeAction(target_pos=opts["target_pos"], camera=camera,
+                             side=opts["side"], shakes=opts["shakes"])
+    if camera is not None:
+        camera.stop()
+    return action, None
 
 
 def main():
@@ -103,8 +149,11 @@ def main():
         print(f"Unknown action '{name}'. Available: {list(ACTIONS)}")
         sys.exit(1)
 
+    camera = None
     if name == "high_five":
         action = _build_high_five(sys.argv[2:])
+    elif name == "handshake":
+        action, camera = _build_handshake(sys.argv[2:])
     else:
         try:
             action = action_cls(loop=loop)
@@ -113,7 +162,8 @@ def main():
 
     sim = Simulator()
     controller = Controller(sim.model, action)
-    sim.run(controller)
+    # sim.run never returns — see Simulator.run — so hand it the cleanup.
+    sim.run(controller, on_close=(camera.stop if camera is not None else None))
 
 
 if __name__ == "__main__":

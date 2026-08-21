@@ -26,17 +26,10 @@ if _SRC not in sys.path:
     sys.path.insert(0, _SRC)
 
 from actions.base import Action, PoseAction
-from ik.solver import solve_ik, joint_dict, fk, fk_full, wrist_for_palm_forward, LEFT_JOINTS, RIGHT_JOINTS
+from ik.orientation import palm_normal
+from ik.solver import (clamp_to_reach, fk, fk_full, joint_dict, shoulder_pos,
+                       solve_ik, wrist_for_palm_forward)
 from poses import HOME
-
-# ── Arm geometry constants (pelvis frame, metres) ─────────────────────────────
-# Shoulder joint positions (approximate, at zero waist angles)
-_SHOULDER_POS = {
-    "right": np.array([ 0.0,  -0.100,  0.292], dtype=float),
-    "left":  np.array([ 0.0,   0.100,  0.292], dtype=float),
-}
-# 90% of max arm reach (0.452m) – leave margin so IK reliably converges
-_MAX_REACH = 0.41
 
 # ── Default test targets (pelvis frame, metres) ───────────────────────────────
 # Pre-verified to be within arm reach from the shoulder.
@@ -44,20 +37,6 @@ _TEST_TARGETS = {
     "right": np.array([0.38, -0.25, 0.45], dtype=float),
     "left":  np.array([0.38,  0.25, 0.45], dtype=float),
 }
-
-
-def _clamp_target(target, side):
-    """
-    If the target is further than _MAX_REACH from the shoulder, project it
-    onto the sphere of radius _MAX_REACH centred on the shoulder.  This lets
-    the robot always reach *toward* the person even when they're too far away.
-    """
-    shoulder = _SHOULDER_POS[side]
-    vec  = target - shoulder
-    dist = float(np.linalg.norm(vec))
-    if dist > _MAX_REACH:
-        return shoulder + vec / dist * _MAX_REACH
-    return target
 
 # ── Raise fraction: how far along the shoulder→target ray the "palm up"
 #    intermediate pose sits.  0.55 means arm raised and visible but elbow
@@ -110,10 +89,10 @@ class HighFiveAction(Action):
         print(f"[high_five] Target {target_pos}, arm: {arm}")
 
         # ── Step 3: clamp to reachable workspace ─────────────────────────────
-        clamped = _clamp_target(target_pos, arm)
-        if not np.allclose(clamped, target_pos):
-            print(f"[high_five] Target clamped to reach boundary: {clamped}")
-        target_pos = clamped
+        target_pos, clamped = clamp_to_reach(target_pos, arm)
+        if clamped:
+            print(f"[high_five] Target clamped to reach boundary: "
+                  f"{target_pos.round(3)}")
 
         # ── Step 4: solve IK for the "push forward" (final contact) pose ─────
         q_push, converged = solve_ik(target_pos, side=arm)
@@ -125,15 +104,14 @@ class HighFiveAction(Action):
 
         q_push = wrist_for_palm_forward(q_push, arm)
         _, R_ee = fk_full(q_push, arm)
-        # For right arm col1 = palm normal; for left arm col1 = back-of-hand (so -X = palm fwd)
-        palm_fwd = R_ee[:,1] if arm == "right" else -R_ee[:,1]
-        print(f"[high_five] Palm faces: {palm_fwd.round(2)}  (want ≈ [1,0,0])")
+        print(f"[high_five] Palm faces: {palm_normal(R_ee, arm).round(2)}  "
+              f"(want ≈ [1,0,0])")
         push_pose = {**HOME, **joint_dict(q_push, arm)}
 
         # ── Step 5: solve IK for the "palm up" (raised, elbow bent) pose ─────
         # Intermediate target sits 55% of the way from shoulder to final target,
         # so the arm is raised in the right direction but not yet extended.
-        shoulder   = _SHOULDER_POS[arm]
+        shoulder   = shoulder_pos(arm)
         raise_tgt  = shoulder + (target_pos - shoulder) * _RAISE_FRACTION
         q_raise, _ = solve_ik(raise_tgt, side=arm, q0=q_push)
         q_raise    = wrist_for_palm_forward(q_raise, arm)

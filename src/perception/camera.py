@@ -15,11 +15,12 @@ Extrinsics below use placeholder values — update _T_CAM_IN_ROBOT once
 the physical mount position has been measured.
 """
 
+import threading
 import time
 import numpy as np
 import cv2
 
-from .hand_detector import HandDetector
+from .hand_detector import GESTURES, HandDetector
 
 # ── Camera → robot rotation ───────────────────────────────────────────────────
 # Camera faces forward on the chest, same optical orientation as the head cam:
@@ -176,6 +177,11 @@ class DepthCamera:
                       rtsp_url="rtsp://192.168.1.100:8554/top_camera_raw")
     cam = DepthCamera(backend="webcam")          # local dev
     hands = cam.get_hands_in_robot_frame()
+
+    pos = cam.scan_for_handshake()               # blocking, one measurement
+
+    cam.start_tracking("handshake")              # non-blocking, closed loop
+    pos, age = cam.latest()
     cam.stop()
     """
 
@@ -184,6 +190,14 @@ class DepthCamera:
         self._backend = None
         self._detector = HandDetector()
         self._show = show
+
+        # Background tracking state (see start_tracking / latest)
+        self._tracker_thread = None
+        self._tracker_running = False
+        self._tracker_gesture = None
+        self._tracker_lock = threading.Lock()
+        self._tracker_obs = None
+        self._tracker_stamp = 0.0
 
         if backend == "insta360" or backend == "auto":
             try:
@@ -207,12 +221,10 @@ class DepthCamera:
         self._backend = _WebcamBackend()
         print("[camera] Webcam backend initialised (no metric depth)")
 
-    def get_hands_in_robot_frame(self):
+    def read_hands(self):
         """
-        Capture one frame, detect hands, return list of dicts:
-          {'robot_pos': np.ndarray (3,), 'side': 'left'|'right',
-           'high_five': bool}
-        Returns [] if no hands found or on read error.
+        Capture one frame and return the detector output with an added
+        'robot_pos' (pelvis-frame position) on each hand.  [] on read error.
         """
         try:
             rgb, depth = self._backend.read()
@@ -221,28 +233,45 @@ class DepthCamera:
             return []
 
         cam_matrix = getattr(self._backend, "camera_matrix", None)
-        raw = self._detector.detect(rgb, depth_m=depth,
-                                    camera_matrix=cam_matrix)
+        raw = self._detector.detect(rgb, depth_m=depth, camera_matrix=cam_matrix)
+        for h in raw:
+            h["robot_pos"] = cam_to_robot(h["position"])
+        return raw
+
+    def get_hands_in_robot_frame(self):
+        """
+        Capture one frame, detect hands, return list of dicts:
+          {'robot_pos': np.ndarray (3,), 'side': 'left'|'right',
+           'high_five': bool, 'handshake': bool}
+        Returns [] if no hands found or on read error.
+        """
         return [
             {
-                "robot_pos": cam_to_robot(h["position"]),
+                "robot_pos": h["robot_pos"],
                 "side":      h["side"],
                 "high_five": h["high_five"],
+                "handshake": h["handshake"],
             }
-            for h in raw
+            for h in self.read_hands()
         ]
 
-    def scan_for_high_five(self, timeout_s=6.0, hold_s=0.5):
+    def scan_for_gesture(self, gesture="high_five", timeout_s=6.0, hold_s=0.5):
         """
-        Poll until the person holds a strict high-five pose for *hold_s*
-        continuous seconds, or *timeout_s* elapses.
+        Poll until the person holds `gesture` for *hold_s* continuous seconds,
+        or *timeout_s* elapses.
+
+        gesture : key of perception.hand_detector.GESTURES — 'high_five' or
+                  'handshake'.
 
         Returns robot-frame position (np.ndarray) or None on timeout.
         When self._show is True, opens a live CV window with hold progress.
         """
+        if gesture not in GESTURES:
+            raise ValueError(f"unknown gesture {gesture!r}; "
+                             f"expected one of {sorted(GESTURES)}")
         HOLD_S   = hold_s
         deadline = time.monotonic() + timeout_s
-        print(f"[camera] Waiting for high-five gesture "
+        print(f"[camera] Waiting for {gesture} gesture "
               f"({timeout_s:.0f}s window, hold {HOLD_S:.1f}s)...")
 
         # ── Shared hold-timer state ───────────────────────────────────────────
@@ -258,9 +287,9 @@ class DepthCamera:
                 last_pos = best["robot_pos"]
                 if hold_since is None:
                     hold_since = now
-                    print("[camera] Hold started — keep palm open...")
+                    print("[camera] Hold started — keep the pose...")
                 if now - hold_since >= HOLD_S:
-                    print(f"[camera] High-five confirmed at robot pos "
+                    print(f"[camera] {gesture} confirmed at robot pos "
                           f"({last_pos[0]:.2f}, {last_pos[1]:.2f}, {last_pos[2]:.2f}) m")
                     return last_pos
             else:
@@ -273,10 +302,10 @@ class DepthCamera:
         if not self._show:
             while time.monotonic() < deadline:
                 hands = self.get_hands_in_robot_frame()
-                pos   = _update_hold([h for h in hands if h["high_five"]])
+                pos   = _update_hold([h for h in hands if h[gesture]])
                 if pos is not None:
                     return pos
-            print("[camera] No high-five gesture detected within timeout")
+            print(f"[camera] No {gesture} gesture detected within timeout")
             return None
 
         # ── Visual path ───────────────────────────────────────────────────────
@@ -290,7 +319,7 @@ class DepthCamera:
         except ImportError as e:
             print(f"[camera] mediapipe drawing unavailable ({e}), blind scan")
             self._show = False
-            return self.scan_for_high_five(timeout_s=timeout_s, hold_s=hold_s)
+            return self.scan_for_gesture(gesture, timeout_s=timeout_s, hold_s=hold_s)
 
         result_pos = None
         while time.monotonic() < deadline:
@@ -310,7 +339,7 @@ class DepthCamera:
             for det in raw:
                 lm        = det["landmarks"]
                 side      = det["side"]
-                hf        = det["high_five"]
+                hf        = det[gesture]
                 robot_pos = cam_to_robot(det["position"])
                 if hf:
                     ready_hands.append({**det, "robot_pos": robot_pos})
@@ -351,13 +380,14 @@ class DepthCamera:
                             (bar_x, h - 26), cv2.FONT_HERSHEY_SIMPLEX, 0.55,
                             (0, 255, 80), 2)
             elif ready_hands:
-                cv2.putText(display, "OPEN PALM DETECTED", (w // 2 - 120, h - 15),
+                cv2.putText(display, f"{gesture.upper()} DETECTED",
+                            (w // 2 - 130, h - 15),
                             cv2.FONT_HERSHEY_SIMPLEX, 0.65, (0, 255, 80), 2)
 
             remaining = max(0.0, deadline - now)
             cv2.putText(display, f"{remaining:.1f}s  Q=cancel",
                         (w - 130, 25), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 0), 2)
-            cv2.imshow("G1 High Five - Hand Detection", display)
+            cv2.imshow(f"G1 {gesture} - Hand Detection", display)
             if cv2.waitKey(1) & 0xFF == ord('q'):
                 break
 
@@ -367,14 +397,86 @@ class DepthCamera:
 
         cv2.destroyAllWindows()
         if result_pos is None:
-            print("[camera] No high-five gesture detected within timeout")
+            print(f"[camera] No {gesture} gesture detected within timeout")
         return result_pos
+
+    def scan_for_high_five(self, timeout_s=6.0, hold_s=0.5):
+        """Wait for an open palm facing the camera."""
+        return self.scan_for_gesture("high_five", timeout_s, hold_s)
+
+    def scan_for_handshake(self, timeout_s=10.0, hold_s=0.4):
+        """
+        Wait for an offered hand (edge-on, thumb up).
+
+        The default hold is shorter than for a high five: a person holds an
+        offered hand out steadily, so there is less need to filter flicker, and
+        a slow response makes the robot feel unresponsive at exactly the moment
+        the human is waiting.
+        """
+        return self.scan_for_gesture("handshake", timeout_s, hold_s)
 
     def scan_for_raised_hand(self, timeout_s=6.0):
         """Alias for scan_for_high_five — kept for backward compatibility."""
         return self.scan_for_high_five(timeout_s=timeout_s)
 
     def stop(self):
+        self._tracker_stop()
         if self._backend is not None:
             self._backend.stop()
         self._detector.close()
+
+    # ── Background tracking ───────────────────────────────────────────────────
+
+    def start_tracking(self, gesture=None):
+        """
+        Start a background thread that keeps the newest detection available.
+
+        Needed for the closed-loop handshake: detection takes 20–40 ms, which is
+        several physics frames, so the control loop must never call the camera
+        synchronously.  `latest()` returns whatever the thread saw most
+        recently, or None.
+
+        gesture : if given ('handshake' / 'high_five'), only hands showing that
+                  gesture are reported.  None reports every detected hand.
+        """
+        if self._tracker_thread is not None:
+            return
+        if gesture is not None and gesture not in GESTURES:
+            raise ValueError(f"unknown gesture {gesture!r}")
+        self._tracker_gesture = gesture
+        self._tracker_running = True
+        self._tracker_thread = threading.Thread(
+            target=self._tracker_loop, name="hand-tracker", daemon=True)
+        self._tracker_thread.start()
+
+    def latest(self, max_age_s=0.6):
+        """
+        Most recent tracked hand as (robot_pos, age_s), or (None, None) when
+        nothing has been seen inside `max_age_s`.
+        """
+        with self._tracker_lock:
+            obs, stamp = self._tracker_obs, self._tracker_stamp
+        if obs is None:
+            return None, None
+        age = time.monotonic() - stamp
+        return (obs, age) if age <= max_age_s else (None, age)
+
+    def _tracker_loop(self):
+        while self._tracker_running:
+            hands = self.read_hands()
+            if self._tracker_gesture is not None:
+                hands = [h for h in hands if h[self._tracker_gesture]]
+            if hands:
+                # Prefer the closest hand — that is the one being offered.
+                best = min(hands, key=lambda h: float(np.linalg.norm(h["robot_pos"])))
+                with self._tracker_lock:
+                    self._tracker_obs = best["robot_pos"]
+                    self._tracker_stamp = time.monotonic()
+            # Keep this from becoming a hot loop if the backend errors out fast.
+            time.sleep(0.005)
+
+    def _tracker_stop(self):
+        self._tracker_running = False
+        thread, self._tracker_thread = self._tracker_thread, None
+        if thread is not None:
+            thread.join(timeout=2.0)

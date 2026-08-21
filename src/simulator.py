@@ -1,4 +1,5 @@
 import os
+import sys
 import mujoco
 import mujoco.viewer
 from poses import STANDING_BASE
@@ -36,8 +37,14 @@ class Simulator:
             )
         mujoco.mj_forward(self.model, self.data)
 
-    def run(self, controller):
+    def run(self, controller, on_close=None):
+        """
+        Run the viewer loop until the window closes, Q is pressed, or the action
+        reports that it has finished.
 
+        on_close : optional callable run just before the process exits, for
+                   resources the action still owns (e.g. an open camera).
+        """
         duration = controller.action.duration
         quit_requested = [False]
 
@@ -58,7 +65,23 @@ class Simulator:
                 else:
                     controller.hold_home(self.data)
 
+                # Actions whose length is not known up front (e.g. a
+                # camera-tracked handshake) report completion instead.
+                if getattr(controller.action, "finished", False):
+                    break
+
                 for _ in range(N_SUBSTEPS):
                     mujoco.mj_step(self.model, self.data)
 
                 viewer.sync()
+
+            # MuJoCo 3.8's passive viewer aborts inside its destructor when the
+            # script — rather than the user — ends the session (reproducible with
+            # a bare launch_passive/break/exit script, and it also hit the Q-key
+            # path before this).  Clean up what we own and leave without
+            # unwinding the viewer.
+            if on_close is not None:
+                on_close()
+            sys.stdout.flush()
+            sys.stderr.flush()
+            os._exit(0)

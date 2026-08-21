@@ -57,12 +57,26 @@ class Controller:
     def elapsed(self):
         return time.time() - self.start_time if self.start_time is not None else 0.0
 
-    def hold_home(self, data):
+    def _apply(self, data, targets):
+        """
+        Torque for every actuator: gravity/bias feedforward plus a PD term on
+        the joint error.
+
+        The feedforward matters for anything solved in Cartesian space.  With PD
+        alone an outstretched arm settles ~0.1 rad below its commanded angle
+        because the spring has to fight gravity, which put the hand ~8 cm below
+        where the IK aimed it — enough to miss a handshake.  `qfrc_bias` is the
+        same term `record.py` uses to make the arms hold wherever they are put.
+        """
         for act_name, (qpos_adr, dof_adr, ctrl_idx, kp, kd) in self._acts.items():
-            q_des = STANDING_BASE.get(act_name, 0.0)
+            q_des = targets.get(act_name, STANDING_BASE.get(act_name, 0.0))
             q  = data.qpos[qpos_adr]
             dq = data.qvel[dof_adr]
-            data.ctrl[ctrl_idx] = kp * (q_des - q) - kd * dq
+            data.ctrl[ctrl_idx] = (data.qfrc_bias[dof_adr]
+                                   + kp * (q_des - q) - kd * dq)
+
+    def hold_home(self, data):
+        self._apply(data, STANDING_BASE)
 
     def update(self, data):
 
@@ -70,12 +84,7 @@ class Controller:
             self.start_time = time.time()
 
         t = time.time() - self.start_time
-        targets = self.action.update(t)
 
         # Every actuator is PD-controlled: use the action target if present,
         # otherwise hold the joint at its STANDING_BASE value.
-        for act_name, (qpos_adr, dof_adr, ctrl_idx, kp, kd) in self._acts.items():
-            q_des = targets.get(act_name, STANDING_BASE.get(act_name, 0.0))
-            q  = data.qpos[qpos_adr]
-            dq = data.qvel[dof_adr]
-            data.ctrl[ctrl_idx] = kp * (q_des - q) - kd * dq
+        self._apply(data, self.action.update(t))
