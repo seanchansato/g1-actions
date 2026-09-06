@@ -38,16 +38,6 @@ async function getJson<T>(url: string): Promise<T> {
   return (await res.json()) as T;
 }
 
-async function sendJson<T>(url: string, method: "PUT" | "POST", body: unknown): Promise<T> {
-  const res = await fetch(url, {
-    method,
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  if (!res.ok) throw await failure(url, res);
-  return (await res.json()) as T;
-}
-
 export function fetchJoints(): Promise<JointsResponse> {
   return getJson<JointsResponse>("/api/joints");
 }
@@ -78,36 +68,6 @@ export function fetchRecordingList(): Promise<RecordingListEntry[]> {
 
 export function fetchRecording(name: string): Promise<RecordingDoc> {
   return getJson<RecordingDoc>(`/api/recordings/${encodeURIComponent(name)}`);
-}
-
-export interface BakeResult {
-  name: string;
-  num_frames: number;
-  duration_s: number;
-  record_rate_hz: number;
-  num_keyframes: number;
-  overwritten: boolean;
-  recording: RecordingDoc;
-}
-
-export const BAKE_RATE_HZ = 20.0;
-
-/**
- * Sample the keyframe doc into a 20 Hz robot recording WITHOUT writing
- * anything into the repo ("write": false) — the caller downloads the
- * returned recording client-side instead.
- */
-export function sampleRecording(
-  name: string,
-  doc: KeyframeDoc,
-  rateHz = BAKE_RATE_HZ,
-): Promise<BakeResult> {
-  return sendJson<BakeResult>("/api/bake", "POST", {
-    name,
-    keyframes: doc,
-    rate_hz: rateHz,
-    write: false,
-  });
 }
 
 /** Hand a JSON document to the browser as a download. */

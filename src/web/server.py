@@ -354,8 +354,10 @@ def create_app():
         channels are dropped.
 
         "write": false skips the recordings/<name>.json write entirely
-        and just returns the sampled recording (used by the studio's
-        download button, which saves the file client-side instead).
+        and just returns the sampled recording.  The studio no longer
+        calls this — its download button bakes in the browser via
+        frontend src/lib/bake.ts, a port of src/bake.py — but the
+        endpoint stays for scripts and older clients.
         """
         body = request.get_json(silent=True)
         if not isinstance(body, dict):

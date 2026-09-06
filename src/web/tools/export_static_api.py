@@ -17,10 +17,10 @@ server.py would serve, and written to src/web/frontend/public/api/:
   rec/<name>.json      <- /api/recordings/<name>
 
 The frontend fetches extensionless paths (/api/joints, /api/keyframes/x);
-src/web/frontend/vercel.json rewrites those onto the files above.  The
-write endpoints (PUT keyframes, POST bake) have no static equivalent —
-on a static host those buttons fail with a clear HTTP error, which is
-fine for a read-only showcase.
+src/web/tools/deploy_vercel.py rewrites those onto the files above.  The
+write endpoints (PUT keyframes, POST bake) have no static equivalent;
+the studio does not need them — its recording download bakes in the
+browser (frontend src/lib/bake.ts).
 
 Vite copies public/ verbatim into dist/, so run this before `npm run
 build`.  In dev the /api proxy to Flask still wins over these files

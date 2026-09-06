@@ -16,8 +16,11 @@ take their routing from .vercel/output/config.json, and a plain static
 deploy of this app was observed to ignore vercel.json rewrites.
 
 Requires the Vercel CLI (npm i -g vercel) and a logged-in account with
-the project linked (src/web/frontend/.vercel/project.json).  Save/bake
-do not work on the deployed site — it is a read-only showcase.
+the project linked (src/web/frontend/.vercel/project.json).  The
+studio's recording download is sampled in the browser (frontend
+src/lib/bake.ts, a port of src/bake.py) so it works on the deployed
+site; only the server-side writes (PUT keyframes, POST bake with
+"write") have no static equivalent.
 """
 import json
 import os

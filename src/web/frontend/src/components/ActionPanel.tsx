@@ -2,8 +2,10 @@
  * Export / import launcher at the bottom of the right sidebar.
  *
  * Export is download-only: the v2 keyframe document (locked groups pinned
- * to STANDING_BASE) and the sampled 20 Hz robot recording both go to the
- * browser's Downloads — nothing is written into the repo.  Import replaces
+ * to STANDING_BASE) is sampled into the 20 Hz robot recording right here in
+ * the browser (lib/bake.ts, a port of src/bake.py) and handed to the
+ * browser's Downloads — nothing is written into the repo and no backend is
+ * involved, so it works on the static Vercel deploy too.  Import replaces
  * the timeline from keyframes/ or drops the studio into read-only preview
  * of a recording.
  *
@@ -17,13 +19,8 @@
  * "space plays the timeline unless a field has focus" guard keeps working.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import {
-  BAKE_RATE_HZ,
-  downloadJson,
-  fetchKeyframeDoc,
-  fetchKeyframeList,
-  sampleRecording,
-} from "../lib/api";
+import { downloadJson, fetchKeyframeDoc, fetchKeyframeList } from "../lib/api";
+import { BAKE_RATE_HZ, bakeKeyframes } from "../lib/bake";
 import {
   docToFrames,
   framesToDoc,
@@ -47,6 +44,7 @@ export default function ActionPanel() {
   /** Set by the store when it had to alter the user's numbers (extraction clamps). */
   const notice = useTimelineStore((s) => s.notice);
   const joints = useRobotStore((s) => s.joints);
+  const poses = useRobotStore((s) => s.poses);
   const { canon, baseCtrl, lockedIndices, homeCtrl } = usePoseContext();
 
   const [name, setName] = useState("my_action");
@@ -103,19 +101,19 @@ export default function ActionPanel() {
   const fail = (e: unknown) =>
     setStatus({ tone: "err", text: e instanceof Error ? e.message : String(e) });
 
-  /** Sample the timeline server-side (no repo write) and download the result. */
-  const downloadRecordingFile = async () => {
+  /** Sample the timeline in the browser (no server, no repo write) and download it. */
+  const downloadRecordingFile = () => {
     setBusy(true);
     setStatus({ tone: "info", text: "working…" });
     const clean = name.trim();
     try {
-      const res = await sampleRecording(clean, buildDoc(), BAKE_RATE_HZ);
-      downloadJson(`${clean}.json`, res.recording);
+      const rec = bakeKeyframes(buildDoc(), poses, BAKE_RATE_HZ);
+      downloadJson(`${clean}.json`, rec);
       setStatus({
         tone: "ok",
         text:
-          `Downloaded ${clean}.json — ${res.num_frames} frames, ` +
-          `${res.duration_s}s @ ${res.record_rate_hz} Hz`,
+          `Downloaded ${clean}.json — ${rec.num_frames} frames, ` +
+          `${rec.duration_s}s @ ${rec.record_rate_hz} Hz`,
       });
     } catch (e) {
       fail(e);
@@ -235,7 +233,7 @@ export default function ActionPanel() {
         <TinyButton
           tone="primary"
           disabled={!canExport || busy}
-          onClick={() => void downloadRecordingFile()}
+          onClick={downloadRecordingFile}
           title={`Download the ${BAKE_RATE_HZ} Hz trajectory file that runs on the real robot (arm joints only)`}
         >
           ↓ Robot recording .json
